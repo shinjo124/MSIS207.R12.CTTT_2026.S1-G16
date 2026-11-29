@@ -41,6 +41,8 @@ export default function ProvinceMap({ center, places = [], ideas = [] }) {
       const map = L.map(boxRef.current, { scrollWheelZoom: false }).setView([center.latitude, center.longitude], 10);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 18,
+        // OpenStreetMap requires a Referer. Send only the origin for tile requests.
+        referrerPolicy: 'strict-origin-when-cross-origin',
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       }).addTo(map);
       mapRef.current = map;
