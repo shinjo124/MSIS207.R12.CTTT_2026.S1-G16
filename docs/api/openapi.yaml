@@ -48,6 +48,8 @@ paths:
                       id: { type: integer, format: int64 }
                       email: { type: string, format: email }
                       displayName: { type: string }
+                      isModerator: { type: boolean, description: True when the email is listed in MODERATOR_EMAILS }
+                      banned: { type: boolean, description: True when a moderator banned this account }
         '401': { description: Missing or invalid session token }
         '422': { description: Clerk account has no primary email address }
         '409': { description: The Clerk account's email is already linked to another local profile (EMAIL_IN_USE) }
@@ -76,6 +78,114 @@ paths:
         '400': { description: Invalid or reserved username (INVALID_USERNAME) }
         '401': { description: Not signed in }
         '409': { description: Username already taken (USERNAME_TAKEN) }
+  /api/reports:
+    post:
+      summary: Report a public story or a comment to the moderators ({ targetType post|comment, targetId, reason, note? }; reporting the same item again updates the report)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetType, targetId, reason]
+              properties:
+                targetType: { type: string, enum: [post, comment] }
+                targetId: { type: integer, minimum: 1 }
+                reason: { type: string, enum: [spam, harassment, inappropriate, false_info, other] }
+                note: { type: string, maxLength: 500, description: Required when reason is other }
+      responses:
+        '201': { description: '{ data: { reported: true } }' }
+        '400': { description: Invalid report or own content (INVALID_REPORT, CANNOT_REPORT_OWN) }
+        '401': { description: Not signed in }
+        '403': { description: Account banned (ACCOUNT_BANNED) }
+        '404': { description: Story or comment not found }
+        '429': { description: Too many reports (REPORT_RATE_LIMITED) }
+  /api/moderation/reports:
+    get:
+      summary: "Moderators only: open reports grouped by story or comment, most reported first, with the reported content (null if already deleted)"
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: '{ data: [{ targetType, targetId, reportCount, reasons, lastReportedAt, reports: [{ id, reason, note, reporter, createdAt }], content }] }' }
+        '401': { description: Not signed in }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+  /api/moderation/reports/dismiss:
+    post:
+      summary: "Moderators only: dismiss the open reports about one story or comment ({ targetType, targetId })"
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Reports dismissed }
+        '400': { description: Invalid target (INVALID_TARGET) }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+  /api/moderation/posts/hidden:
+    get:
+      summary: "Moderators only: stories hidden by a moderator"
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: '{ data: [{ id, body, hiddenAt, authorId, author, authorUsername }] }' }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+  /api/moderation/posts/{id}/hide:
+    post:
+      summary: "Moderators only: hide a story from everyone but its author and close its reports"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }]
+      responses:
+        '204': { description: Story hidden }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+        '404': { description: Story not found (POST_NOT_FOUND) }
+  /api/moderation/posts/{id}/unhide:
+    post:
+      summary: "Moderators only: show a hidden story again"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }]
+      responses:
+        '204': { description: Story visible again }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+        '404': { description: Story not found (POST_NOT_FOUND) }
+  /api/moderation/posts/{id}:
+    delete:
+      summary: "Moderators only: delete any story with its photos, likes and comments"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }]
+      responses:
+        '204': { description: Story deleted }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+        '404': { description: Story not found (POST_NOT_FOUND) }
+  /api/moderation/comments/{id}:
+    delete:
+      summary: "Moderators only: delete any comment"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }]
+      responses:
+        '204': { description: Comment deleted }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+        '404': { description: Comment not found (COMMENT_NOT_FOUND) }
+  /api/moderation/users/banned:
+    get:
+      summary: "Moderators only: banned accounts"
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: '{ data: [{ id, name, username, bannedAt, reason }] }' }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+  /api/moderation/users/{id}/ban:
+    post:
+      summary: "Moderators only: ban an account ({ reason? }). It can no longer post, comment, like, report or message, and its stories and comments leave public view"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }]
+      responses:
+        '204': { description: Account banned }
+        '400': { description: Own account, a moderator, or reason too long (CANNOT_BAN_SELF, CANNOT_BAN_MODERATOR, INVALID_BAN_REASON) }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+        '404': { description: User not found (USER_NOT_FOUND) }
+  /api/moderation/users/{id}/unban:
+    post:
+      summary: "Moderators only: lift a ban"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }]
+      responses:
+        '204': { description: Ban lifted }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+        '404': { description: User not found (USER_NOT_FOUND) }
   /api/destinations:
     get:
       summary: List curated destinations (featured only), every destination (scope=all) or the 34 provinces and cities (scope=provinces)

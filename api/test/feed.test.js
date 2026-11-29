@@ -17,13 +17,13 @@ test('presentation story seed uses public posts without demo labels and avoids d
 });
 
 // Exercise the HTTP feed against local rows so page boundaries, visibility, and comments can be checked together.
-test('public feed and comments return all pages and exclude private posts', async (t) => {
+test('public feed and comments return all pages and exclude private, hidden and banned content', async (t) => {
   delete process.env.CLERK_SECRET_KEY; // Test process serves anonymous requests.
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(`
-    CREATE TABLE users (id, clerk_user_id, display_name, username, avatar_url);
-    CREATE TABLE posts (id INTEGER, body, created_at, trip_id, place_id, author_user_id, visibility);
+    CREATE TABLE users (id, clerk_user_id, display_name, username, avatar_url, banned_at);
+    CREATE TABLE posts (id INTEGER, body, created_at, trip_id, place_id, author_user_id, visibility, hidden_at);
     CREATE TABLE post_likes (post_id, user_id);
     CREATE TABLE post_comments (id INTEGER, post_id INTEGER, body, created_at, author_user_id);
     CREATE TABLE post_photos (id, post_id, image_url, alt_text, sort_order);
@@ -32,8 +32,10 @@ test('public feed and comments return all pages and exclude private posts', asyn
     INSERT INTO destinations VALUES (7, 'Da Lat', 'Đà Lạt', 'Lâm Đồng');
     INSERT INTO places VALUES (9, 7, 'Hồ Xuân Hương', 'Sightseeing', 'Phường 1, Đà Lạt', 'Ho Xuan Huong Da Lat');
     INSERT INTO users (id, clerk_user_id, display_name, username) VALUES (1, 'a', 'Test', 'test.user');
-    INSERT INTO posts VALUES (1,'older',1,NULL,NULL,1,'public'),(2,'newer',2,NULL,9,1,'public'),(3,'private',3,NULL,NULL,1,'private');
-    INSERT INTO post_comments VALUES (1,1,'first',1,1),(2,1,'second',2,1);
+    INSERT INTO users (id, clerk_user_id, display_name, banned_at) VALUES (2, 'b', 'Banned', 1);
+    INSERT INTO posts (id, body, created_at, trip_id, place_id, author_user_id, visibility) VALUES (1,'older',1,NULL,NULL,1,'public'),(2,'newer',2,NULL,9,1,'public'),(3,'private',3,NULL,NULL,1,'private'),(5,'banned author',5,NULL,NULL,2,'public');
+    INSERT INTO posts (id, body, created_at, trip_id, place_id, author_user_id, visibility, hidden_at) VALUES (4,'hidden',4,NULL,NULL,1,'public',4);
+    INSERT INTO post_comments VALUES (1,1,'first',1,1),(2,1,'second',2,1),(3,1,'from banned user',3,2);
     INSERT INTO post_likes VALUES (1,1);
   `);
   const calls = t.mock.method(pool, 'execute', async (sql, args) => [db.prepare(sql).all(...args)]);
@@ -65,6 +67,7 @@ test('public feed and comments return all pages and exclude private posts', asyn
   const more = await get('/1/comments?limit=1&offset=1');
   assert.deepEqual(more.data.map((c) => c.body), ['second']);
   assert.equal(more.nextOffset, null);
+  for (const id of [4, 5]) assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/posts/${id}/comments`)).status, 404);
   const oversizedOffset = await fetch(`http://127.0.0.1:${server.address().port}/posts/1/comments?offset=10001`);
   assert.equal(oversizedOffset.status, 400);
   assert.equal((await oversizedOffset.json()).error.code, 'INVALID_OFFSET');
