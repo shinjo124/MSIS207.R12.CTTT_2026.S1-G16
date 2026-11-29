@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { SignInButton, SignUpButton, Show, UserButton } from '@clerk/react';
 import { LANGUAGES, getLanguage, setLanguage, t } from './lib/i18n.js';
 import ChatNavLink from './features/chat/ChatNavLink.jsx';
+import { useViewer } from './lib/viewer.js';
 
 // Load feature screens when their routes first need them to keep the first bundle smaller.
 const PostsFeed = lazy(() => import('./features/posts/PostsFeed.jsx'));
@@ -15,6 +16,7 @@ const ProvincePage = lazy(() => import('./features/explore/ProvincePage.jsx'));
 const MessagesPage = lazy(() => import('./features/chat/MessagesPage.jsx'));
 const HomeHero = lazy(() => import('./features/home/HomeHero.jsx'));
 const HomeSuggestions = lazy(() => import('./features/home/HomeSuggestions.jsx'));
+const ModerationPage = lazy(() => import('./features/moderation/ModerationPage.jsx'));
 
 // VIE / ENG switch. The choice is remembered in this browser.
 export function LanguageSwitch() {
@@ -27,12 +29,14 @@ export function LanguageSwitch() {
 }
 
 export function Topbar({ getToken, active, isSignedIn }) {
+  const { isModerator } = useViewer();
   return (
     <header className="topbar">
       <a className="brand" href="/" aria-label={t("Tripo home")}><span className="brand-mark" aria-hidden="true">T</span> tripo</a>
       <nav className="app-nav" aria-label={t("Main navigation")}>
         {[['home', '/', isSignedIn ? t("Dashboard") : t("Home")], ['trips', '/trips', t("My trips")], ['explore', '/explore', t("Explore")], ['stories', '/stories', t("Stories")]].map(([key, href, label]) => <a key={key} className="nav-link" href={href} aria-current={active === key ? 'page' : key === 'trips' && active === 'trip-detail' ? 'location' : undefined}><span style={{ viewTransitionName: `main-nav-label-${key}` }}>{label}</span></a>)}
         {isSignedIn && getToken && <ChatNavLink getToken={getToken} active={active === 'messages'} />}
+        {isSignedIn && isModerator && <a className="nav-link moderation-nav-link" href="/moderation" aria-current={active === 'moderation' ? 'page' : undefined}><span>{t('Moderation')}</span></a>}
       </nav>
       <LanguageSwitch />
       {getToken ? <>
@@ -73,6 +77,11 @@ export default function App(props) {
         : <section className="panel empty-panel"><h1>{t('Messages')}</h1><p>{props.isSignedIn ? t('Setting up your profile…') : t('Sign in to message other travellers.')}</p></section>}
     </main>;
   }
+  if (path === '/moderation') {
+    return <main className="page-shell"><Topbar getToken={props.getToken} isSignedIn={props.isSignedIn} active="moderation" />
+      <ModerationGate {...props} />
+    </main>;
+  }
   const tripId = path.match(/^\/trips\/(\d+)$/)?.[1];
   if (tripId) {
     return <main className="page-shell"><Topbar getToken={props.getToken} isSignedIn={props.isSignedIn} active="trip-detail" /><Suspense fallback={<p role="status">{t("Loading…")}</p>}><TripDetail key={tripId} tripId={tripId} {...props} /></Suspense></main>;
@@ -110,4 +119,16 @@ function HomePage({ getToken, isSignedIn = false, profileStatus = 'signed-out', 
       </footer>
     </main>
   );
+}
+
+// Only moderators see the page; the API checks again on every request.
+function ModerationGate({ getToken, isSignedIn, profileStatus }) {
+  const { isModerator } = useViewer();
+  if (!isSignedIn || profileStatus !== 'ready') {
+    return <section className="panel empty-panel"><h1>{t('Moderation')}</h1><p>{isSignedIn ? t('Setting up your profile…') : t('Sign in with a moderator account.')}</p></section>;
+  }
+  if (!isModerator) {
+    return <section className="panel empty-panel"><h1>{t('Moderation')}</h1><p>{t('Only moderators can open this page.')}</p><a className="primary-button" href="/">{t('Go home')}</a></section>;
+  }
+  return <Suspense fallback={<p role="status">{t('Loading…')}</p>}><ModerationPage getToken={getToken} /></Suspense>;
 }

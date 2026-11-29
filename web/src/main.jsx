@@ -4,6 +4,7 @@ import { ClerkProvider, SignIn, SignUp, useAuth } from '@clerk/react';
 import App, { LanguageSwitch } from './App.jsx';
 import '@fontsource-variable/dm-sans';
 import { apiRequest } from './lib/api.js';
+import { setViewer } from './lib/viewer.js';
 import { t } from './lib/i18n.js';
 import { useLanguage } from './lib/use-language.js';
 import { runViewTransition } from './lib/view-transition.js';
@@ -93,6 +94,7 @@ function AuthenticatedApp({ path, search }) {
   useEffect(() => {
     if (!isLoaded) return;
     if (!isSignedIn) {
+      setViewer(null);
       setProfileStatus('signed-out');
       return;
     }
@@ -101,7 +103,7 @@ function AuthenticatedApp({ path, search }) {
     setProfileStatus('loading');
     setProfileError('');
     apiRequest('/auth/me', { getToken, signal: controller.signal })
-      .then(() => setProfileStatus('ready'))
+      .then((result) => { setViewer(result?.data); setProfileStatus('ready'); })
       .catch((error) => {
         if (error.name !== 'AbortError') {
           setProfileError(error.message);
