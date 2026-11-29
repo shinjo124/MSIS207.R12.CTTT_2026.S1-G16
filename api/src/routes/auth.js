@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/require-auth.js';
 import { requireProfile } from '../middleware/require-profile.js';
 import { pool } from '../db/pool.js';
 import { validateUsername } from '../services/chat-rules.js';
+import { isModeratorEmail } from '../services/moderation.js';
 
 const router = Router();
 
@@ -22,7 +23,10 @@ router.get('/me', requireAuth, async (req, res, next) => {
     const displayName = [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(' ')
       || email.split('@')[0];
 
-    res.json({ data: await syncProfile(req.clerkUserId, email, displayName) });
+    const profile = await syncProfile(req.clerkUserId, email, displayName);
+    const [[status]] = await pool.execute('SELECT banned_at AS bannedAt FROM users WHERE id = ?', [profile.id]);
+    // The browser uses these two flags to show the Moderation page or a "banned" notice.
+    res.json({ data: { ...profile, isModerator: isModeratorEmail(email), banned: Boolean(status?.bannedAt) } });
   } catch (error) {
     // Email is UNIQUE: a re-created Clerk account with an old email would otherwise be a 500.
     if (error.code === 'ER_DUP_ENTRY') {

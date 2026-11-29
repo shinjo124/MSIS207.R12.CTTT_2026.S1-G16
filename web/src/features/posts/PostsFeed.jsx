@@ -6,6 +6,9 @@ import { displayName } from '../trips/destination-search.js';
 import { categoryLabel, formatDateTime } from '../trips/trip-format.js';
 import '../trips/trips.css';
 import { t } from '../../lib/i18n.js';
+import { useViewer } from '../../lib/viewer.js';
+import ReportForm from '../moderation/ReportForm.jsx';
+import '../moderation/moderation.css';
 
 export function StoryImage({ photo, priority }) {
   const [fallback, setFallback] = useState(false);
@@ -81,8 +84,15 @@ export default function PostsFeed({ getToken, isSignedIn = false, profileStatus 
   const [linksUnavailable, setLinksUnavailable] = useState(false);
   const [placesLoading, setPlacesLoading] = useState(false);
   const [placesUnavailable, setPlacesUnavailable] = useState(false);
-  const canWrite = isSignedIn && profileStatus === 'ready';
+  const { id: viewerId, isModerator, banned } = useViewer();
+  const signedInReady = isSignedIn && profileStatus === 'ready';
+  // Banned accounts can still read and delete their own stories, but cannot publish anything new.
+  const canWrite = signedInReady && !banned;
   const [messagingAuthor, setMessagingAuthor] = useState(null);
+  const [reportTarget, setReportTarget] = useState(null);
+  const [moderatorBusy, setModeratorBusy] = useState(null);
+  const [confirmBan, setConfirmBan] = useState(null);
+  const [notice, setNotice] = useState('');
 
   // Open (or create) the one-to-one chat with a story's author.
   async function messageAuthor(post) {
@@ -283,11 +293,11 @@ export default function PostsFeed({ getToken, isSignedIn = false, profileStatus 
   }
 
   async function deletePost(post) {
-    if (!canWrite || !post.isAuthor || deletePostBusy !== null) return;
+    if (!signedInReady || !(post.isAuthor || isModerator) || deletePostBusy !== null) return;
     setDeletePostBusy(post.id);
     setError('');
     try {
-      await apiRequest(`/posts/${post.id}`, { method: 'DELETE', getToken });
+      await apiRequest(post.isAuthor ? `/posts/${post.id}` : `/moderation/posts/${post.id}`, { method: 'DELETE', getToken });
       setPosts((current) => current.filter((item) => item.id !== post.id));
       setOpenComments((current) => {
         const next = new Set(current);
@@ -318,6 +328,57 @@ export default function PostsFeed({ getToken, isSignedIn = false, profileStatus 
       setError(requestError.message);
     } finally {
       setEditPostBusy(null);
+    }
+  }
+
+  // Moderator: hide a story from the feed (it can be shown again from the Moderation page).
+  async function hidePost(post) {
+    if (!isModerator || moderatorBusy !== null) return;
+    setModeratorBusy(`hide-${post.id}`);
+    setError('');
+    try {
+      await apiRequest(`/moderation/posts/${post.id}/hide`, { method: 'POST', getToken });
+      setPosts((current) => current.filter((item) => item.id !== post.id));
+      setNotice(t('Story hidden. You can show it again from the Moderation page.'));
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setModeratorBusy(null);
+    }
+  }
+
+  // Moderator: ban an author. Their stories leave the feed right away.
+  async function banAuthor(event) {
+    event.preventDefault();
+    if (!isModerator || !confirmBan || moderatorBusy !== null) return;
+    const reason = String(new FormData(event.currentTarget).get('reason') || '').trim();
+    setModeratorBusy(`ban-${confirmBan.id}`);
+    setError('');
+    try {
+      await apiRequest(`/moderation/users/${confirmBan.id}/ban`, { method: 'POST', getToken, body: { reason } });
+      setPosts((current) => current.filter((item) => item.authorId !== confirmBan.id));
+      setNotice(t('{name} is banned.', { name: confirmBan.name }));
+      setConfirmBan(null);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setModeratorBusy(null);
+    }
+  }
+
+  // Moderator: delete any comment.
+  async function deleteComment(postId, comment) {
+    if (!isModerator || moderatorBusy !== null) return;
+    setModeratorBusy(`comment-${comment.id}`);
+    setError('');
+    try {
+      await apiRequest(`/moderation/comments/${comment.id}`, { method: 'DELETE', getToken });
+      setCommentsByPost((current) => ({ ...current, [postId]: (current[postId] || []).filter((item) => item.id !== comment.id) }));
+      setPosts((current) => current.map((item) => item.id === postId ? { ...item, commentsCount: Math.max(0, Number(item.commentsCount) - 1) } : item));
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setModeratorBusy(null);
     }
   }
 
@@ -411,6 +472,13 @@ export default function PostsFeed({ getToken, isSignedIn = false, profileStatus 
       {status === 'error' && <p className="empty-state error-state" role="alert">{t("Stories are unavailable right now.")}</p>}
       {status === 'empty' && <p className="empty-state">{t("New travel stories will show up here.")}</p>}
       {error && <p className="empty-state error-state" role="alert">{error}</p>}
+      {signedInReady && banned && <p className="story-banned-note" role="status">{t('Your account has been banned from posting. You can still read stories.')}</p>}
+      {notice && <p className="story-success" role="status">{notice}</p>}
+      {confirmBan && <form className="moderation-ban" onSubmit={banAuthor}>
+        <p><strong>{t('Ban {name}?', { name: confirmBan.name })}</strong> {t('They will not be able to post, comment or send messages, and their stories and comments will be hidden.')}</p>
+        <label>{t('Reason (optional)')} <input name="reason" maxLength="255" /></label>
+        <div><button type="submit" className="danger" disabled={moderatorBusy !== null}>{t('Ban account')}</button><button type="button" onClick={() => setConfirmBan(null)}>{t('Cancel')}</button></div>
+      </form>}
       {!isSignedIn && <p className="story-signin-note">{t("Sign in to publish, like, or comment on a story.")}</p>}
       {isSignedIn && profileStatus === 'loading' && <p className="story-signin-note" role="status">{t("Setting up your profile…")}</p>}
       {isSignedIn && profileStatus === 'error' && <p className="story-signin-note" role="alert">{t("Profile setup failed:")} {profileError || t("Check the API connection and try again.")}</p>}
@@ -427,11 +495,17 @@ export default function PostsFeed({ getToken, isSignedIn = false, profileStatus 
                   <span>{t('Message')}</span>
                 </button>
               )}
-              {canWrite && post.isAuthor && <details className="story-post-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
-                <summary aria-label={t('More options for your post by {author}', { author: post.author })} title={t("Post options")}><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+              {signedInReady && (post.isAuthor || canWrite || isModerator) && <details className="story-post-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
+                <summary aria-label={post.isAuthor ? t('More options for your post by {author}', { author: post.author }) : t('More options for the story by {author}', { author: post.author })} title={t("Post options")}><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
                 <div className="story-post-menu-panel">
-                  <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setEditDraft(post.body); setEditingPostId(post.id); setConfirmDeletePostId(null); }}>{t("Edit post")}</button>
-                  <button type="button" className="story-post-menu-delete" onClick={(event) => { event.currentTarget.closest('details').open = false; setConfirmDeletePostId(post.id); setEditingPostId(null); }}>{t("Delete post")}</button>
+                  {post.isAuthor && canWrite && <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setEditDraft(post.body); setEditingPostId(post.id); setConfirmDeletePostId(null); }}>{t("Edit post")}</button>}
+                  {post.isAuthor && <button type="button" className="story-post-menu-delete" onClick={(event) => { event.currentTarget.closest('details').open = false; setConfirmDeletePostId(post.id); setEditingPostId(null); }}>{t("Delete post")}</button>}
+                  {!post.isAuthor && canWrite && <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setReportTarget({ type: 'post', id: post.id, postId: post.id }); }}>{t('Report story')}</button>}
+                  {!post.isAuthor && isModerator && <>
+                    <button type="button" disabled={moderatorBusy !== null} onClick={(event) => { event.currentTarget.closest('details').open = false; hidePost(post); }}>{t('Hide story')}</button>
+                    <button type="button" className="story-post-menu-delete" onClick={(event) => { event.currentTarget.closest('details').open = false; setConfirmDeletePostId(post.id); }}>{t('Delete story')}</button>
+                    {post.authorId > 0 && <button type="button" className="story-post-menu-delete" onClick={(event) => { event.currentTarget.closest('details').open = false; setConfirmBan({ id: post.authorId, name: post.author }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>{t('Ban author')}</button>}
+                  </>}
                 </div>
               </details>}
             </div>
@@ -453,6 +527,7 @@ export default function PostsFeed({ getToken, isSignedIn = false, profileStatus 
                 {openComments.has(post.id) ? t("Hide comments") : t("Comments")}
               </button>
             </div>
+            {reportTarget?.type === 'post' && reportTarget.id === post.id && <ReportForm targetType="post" targetId={post.id} getToken={getToken} onClose={() => setReportTarget(null)} />}
             {confirmDeletePostId === post.id && <div className="story-delete-confirmation" role="group" aria-label={t("Confirm story deletion")}>
               <span>{t("Delete this post?")}</span>
               <button type="button" className="story-delete-confirm" onClick={() => deletePost(post)} disabled={deletePostBusy !== null}>{deletePostBusy === post.id ? t("Deleting…") : t("Delete")}</button>
@@ -461,7 +536,15 @@ export default function PostsFeed({ getToken, isSignedIn = false, profileStatus 
             {openComments.has(post.id) && <div className="story-comments">
               {commentsLoading.has(post.id) && <p role="status">{t("Loading comments…")}</p>}
               {(commentsByPost[post.id] || []).map((comment) => (
-                <p className="story-comment" key={comment.id}><strong>{comment.author}</strong> {comment.body}</p>
+                <div key={comment.id}>
+                  <p className="story-comment"><strong>{comment.author}</strong> {comment.body}
+                    {(isModerator || (canWrite && comment.authorId !== viewerId)) && <span className="story-comment-tools">
+                      {canWrite && comment.authorId !== viewerId && <button type="button" onClick={() => setReportTarget({ type: 'comment', id: comment.id, postId: post.id })}>{t('Report')}</button>}
+                      {isModerator && <button type="button" disabled={moderatorBusy !== null} onClick={() => deleteComment(post.id, comment)}>{t('Delete')}</button>}
+                    </span>}
+                  </p>
+                  {reportTarget?.type === 'comment' && reportTarget.id === comment.id && <ReportForm targetType="comment" targetId={comment.id} getToken={getToken} onClose={() => setReportTarget(null)} />}
+                </div>
               ))}
               {!commentsLoading.has(post.id) && commentsByPost[post.id]?.length === 0 && <p>{t("No comments yet.")}</p>}
               {commentOffsets[post.id] != null && <button type="button" disabled={commentsLoading.has(post.id)}
