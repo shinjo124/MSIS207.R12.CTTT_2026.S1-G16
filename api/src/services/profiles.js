@@ -1,11 +1,17 @@
 import { pool } from '../db/pool.js';
 
 export async function findLocalUserId(clerkUserId) {
-  const [rows] = await pool.execute(
-    'SELECT id FROM users WHERE clerk_user_id = ?',
+  return (await findLocalUser(clerkUserId))?.id ?? null;
+}
+
+// The local profile with the fields moderation needs (email decides moderator, banned_at blocks writes).
+export async function findLocalUser(clerkUserId, db = pool) {
+  const [rows] = await db.execute(
+    'SELECT id, email, banned_at AS bannedAt FROM users WHERE clerk_user_id = ?',
     [clerkUserId],
   );
-  return rows[0]?.id ?? null;
+  if (!rows[0]) return null;
+  return { id: rows[0].id, email: rows[0].email, banned: Boolean(rows[0].bannedAt) };
 }
 
 // The Clerk ID owns the local profile. An email conflict must never reassign another user's row.

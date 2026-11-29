@@ -23,8 +23,8 @@ test('an owner can create, edit and delete with one connection; another fixture 
   db.function('DATE_FORMAT', (value, _format) => value);
   db.function('TIME_FORMAT', (value, _format) => value);
   db.exec(`
-    CREATE TABLE users (id INTEGER PRIMARY KEY, clerk_user_id TEXT, display_name TEXT);
-    INSERT INTO users VALUES (1,'alice','Alice'),(2,'bob','Bob'),(3,'charlie','Charlie');
+    CREATE TABLE users (id INTEGER PRIMARY KEY, clerk_user_id TEXT, display_name TEXT, email TEXT, banned_at TEXT);
+    INSERT INTO users (id, clerk_user_id, display_name) VALUES (1,'alice','Alice'),(2,'bob','Bob'),(3,'charlie','Charlie');
     CREATE TABLE trips (id INTEGER PRIMARY KEY, title, start_date, end_date, group_size, budget, currency_code, owner_user_id, share_token, share_enabled, time_zone TEXT, revision INTEGER NOT NULL DEFAULT 1, created_at, updated_at);
     CREATE TABLE destinations (id INTEGER PRIMARY KEY, local_name, name, country, region, category, admin_level, merged_from, map_query, summary, summary_vi, best_season, image_url, image_credit, image_license, image_page_url, is_featured, aliases, latitude, longitude, time_zone, custom_trip_id REFERENCES trips(id) ON DELETE CASCADE);
     INSERT INTO destinations(id, name) VALUES (1,'Hue'), (2,'Hanoi');

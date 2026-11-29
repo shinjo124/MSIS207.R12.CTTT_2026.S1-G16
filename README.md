@@ -32,6 +32,7 @@ Tripo helps a group plan a multi-day trip together: pick destinations, build a d
 - **Vietnamese and English** — a VIE / ENG switch in the top bar; the first visit follows the browser language and the choice is remembered.
 - **Explore Vietnam** — all 34 provinces and centrally run cities (2025 map), grouped by region and searchable by current or former province name; each has a page of places worth visiting (seed 005, Vietnamese and English).
 - **Messages** — Messenger-style chat between users: one-to-one and one group per trip, unread badges, blocking. People choose a Tripo @username and are found by it (or by name); a story shows its author's @username and a Message button. Delivered instantly through Ably when `ABLY_API_KEY` is set, otherwise by polling.
+- **Moderation** — signed-in users can report a story or comment (spam, harassment, inappropriate, false information, other). Accounts whose email is in `MODERATOR_EMAILS` (API env, comma-separated) get a Moderation page and menu actions to hide, show again or delete stories, delete comments, and ban or unban accounts. A banned account can still read but cannot post, comment, like, report or message, and its stories and comments leave the public feed.
 - **Split the bill** — in the Budget view, list the people on the trip (Tripo members or anyone else), choose who paid each recorded spend and who shares it, and see balances and the fewest transfers to settle up.
 - **Place photos** — catalogue places show freely licensed photos from Wikimedia Commons with author and licence (`npm run places:images`); provinces use the best photo of one of their places (`npm run provinces:images`).
 - **More place ideas** — on each province page and when choosing destinations, six quick types (sights, food, cafés, nature, history, markets) load nearby places from OpenStreetMap via Geoapify. The box is hidden until `GEOAPIFY_API_KEY` is set. Province pages also show a map (Leaflet + OpenStreetMap tiles) with pins for catalogue places (after `npm run places:geocode`) and the current ideas.
@@ -59,7 +60,7 @@ www.tripo.website        Bearer token      api.tripo.website                │
 
 ## API overview
 
-All endpoints are under `/api`, exchange JSON, and return errors as `{ "error": { "code", "message" } }`. Protected endpoints need `Authorization: Bearer <Clerk session token>`. The full contract (44 paths, 58 operations) is in [Swagger UI](https://api.tripo.website/api-docs).
+All endpoints are under `/api`, exchange JSON, and return errors as `{ "error": { "code", "message" } }`. Protected endpoints need `Authorization: Bearer <Clerk session token>`. The full contract (55 paths, 69 operations) is in [Swagger UI](https://api.tripo.website/api-docs).
 
 | Resource | Endpoints |
 |---|---|
@@ -81,7 +82,7 @@ api/                 Express API
   src/routes/        one router per resource (trips, activities, posts, …)
   src/middleware/    auth, profile, upload and write-limit checks
   src/services/      validation rules, data shaping, limits
-  database/          migrations/ (001–018, apply in order) and seeds/
+  database/          migrations/ (001–026, apply in order) and seeds/
   test/              node:test unit and route tests
 web/                 React + Vite app
   src/features/      trips (incl. calendar), posts, dashboard

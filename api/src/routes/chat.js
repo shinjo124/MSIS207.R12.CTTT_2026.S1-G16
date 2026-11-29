@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/require-auth.js';
-import { requireProfile } from '../middleware/require-profile.js';
+import { requireNotBanned, requireProfile } from '../middleware/require-profile.js';
 import { findEditableTrip } from '../services/trip-data.js';
 import { badRequest, parseId, sendError } from '../services/trip-rules.js';
 import { ably } from '../services/ably.js';
@@ -133,7 +133,7 @@ router.get('/chat/users', signedIn, async (req, res, next) => {
 });
 
 // Open (or create) the one-to-one conversation with another user.
-router.post('/chat/direct', signedIn, async (req, res, next) => {
+router.post('/chat/direct', signedIn, requireNotBanned, async (req, res, next) => {
   const otherId = parseId(req.body?.userId);
   if (!otherId || otherId === req.userId) return sendError(res, badRequest('INVALID_USER', 'Choose another user to chat with.'));
   const connection = await pool.getConnection();
@@ -205,7 +205,7 @@ router.get('/chat/conversations/:id/messages', signedIn, async (req, res, next) 
   } catch (error) { next(error); }
 });
 
-router.post('/chat/conversations/:id/messages', signedIn, sendLimiter, async (req, res, next) => {
+router.post('/chat/conversations/:id/messages', signedIn, requireNotBanned, sendLimiter, async (req, res, next) => {
   const conversationId = parseId(req.params.id);
   if (!conversationId) return sendError(res, NOT_FOUND);
   const body = validateMessageBody(req.body?.body);

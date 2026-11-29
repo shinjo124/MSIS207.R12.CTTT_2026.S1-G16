@@ -5,9 +5,10 @@ import { rateLimit } from 'express-rate-limit';
 import { uploadImage } from '../middleware/image-upload.js';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/require-auth.js';
-import { requireProfile } from '../middleware/require-profile.js';
+import { requireNotBanned, requireProfile } from '../middleware/require-profile.js';
 import { sharedWriteLimit } from '../middleware/shared-write-limit.js';
 import { deleteCloudinaryImage, isCloudinaryConfigured, uploadCloudinaryImage } from '../services/cloudinary.js';
+import { deletePostWithPhotos } from '../services/post-removal.js';
 import { parseId } from '../services/trip-rules.js';
 
 const router = Router();
@@ -49,26 +50,12 @@ function validatePhoto(photo) {
   }
 }
 
-function postPhotoPublicId(imageUrl) {
-  try {
-    const url = new URL(imageUrl);
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-    const marker = `/${cloudName}/image/upload/`;
-    if (!cloudName || url.hostname !== 'res.cloudinary.com' || !url.pathname.includes(marker)) return null;
-    const folder = '/tripo/post-photos/';
-    const folderIndex = url.pathname.lastIndexOf(folder);
-    if (folderIndex < 0) return null;
-    const asset = decodeURIComponent(url.pathname.slice(folderIndex + folder.length)).replace(/\.[a-z0-9]+$/i, '');
-    return /^[\w.-]+$/.test(asset) ? `tripo/post-photos/${asset}` : null;
-  } catch {
-    return null;
-  }
-}
-
 // Columns for the place a story links to (and that place's destination); all NULL when no place is linked.
 const PLACE_COLUMNS = `pl.name AS placeName, pl.category AS placeCategory, pl.address AS placeAddress,
               pl.map_query AS placeMapQuery, d.id AS destinationId, COALESCE(d.local_name, d.name) AS destinationName, d.region AS destinationRegion`;
 const PLACE_JOINS = 'LEFT JOIN places pl ON pl.id = p.place_id LEFT JOIN destinations d ON d.id = pl.destination_id';
+// A story others can see: public, not hidden by a moderator, and its author is not banned. Needs posts aliased p.
+const VISIBLE_POST = "p.visibility = 'public' AND p.hidden_at IS NULL AND NOT EXISTS (SELECT 1 FROM users b WHERE b.id = p.author_user_id AND b.banned_at IS NOT NULL)";
 
 function shapePlace({ placeName, placeCategory, placeAddress, placeMapQuery, destinationId, destinationName, destinationRegion, ...post }) {
   return {
@@ -107,7 +94,7 @@ router.get('/mine', requireAuth, requireProfile, async (req, res, next) => {
   try {
     const [posts] = await pool.execute(
       `SELECT p.id, p.body, p.visibility, p.created_at AS createdAt,
-              p.trip_id AS tripId, p.place_id AS placeId,
+              p.trip_id AS tripId, p.place_id AS placeId, (p.hidden_at IS NOT NULL) AS hiddenByModerator,
               (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likesCount,
               (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS commentsCount,
               ${PLACE_COLUMNS}
@@ -115,7 +102,7 @@ router.get('/mine', requireAuth, requireProfile, async (req, res, next) => {
        ORDER BY p.created_at DESC, p.id DESC LIMIT 50`,
       [req.userId],
     );
-    res.json({ data: await addPhotos(posts.map(shapePlace)) });
+    res.json({ data: await addPhotos(posts.map((post) => shapePlace({ ...post, hiddenByModerator: Boolean(post.hiddenByModerator) }))) });
   } catch (error) {
     next(error);
   }
@@ -139,7 +126,7 @@ router.get('/', async (req, res, next) => {
               (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS commentsCount,
               ${PLACE_COLUMNS}
        FROM posts p JOIN users u ON u.id = p.author_user_id ${PLACE_JOINS}
-       WHERE p.visibility = 'public'
+       WHERE ${VISIBLE_POST}
        ORDER BY p.created_at DESC, p.id DESC LIMIT ${limit + 1} OFFSET ${offset}`,
       [viewer ?? null, viewer ?? null],
     );
@@ -152,7 +139,7 @@ router.get('/', async (req, res, next) => {
 });
 
 // Text-only stories can use JSON. Multipart requests also go through upload limits and parsing.
-router.post('/', requireAuth, requireProfile, postWriteLimit, (req, res, next) => (
+router.post('/', requireAuth, requireProfile, requireNotBanned, postWriteLimit, (req, res, next) => (
   req.is('multipart/form-data') ? uploadLimiter(req, res, next) : next()
 ), (req, res, next) => (
   req.is('multipart/form-data') ? sharedUploadLimit(req, res, next) : next()
@@ -247,38 +234,16 @@ router.post('/', requireAuth, requireProfile, postWriteLimit, (req, res, next) =
 
 // Remove an author's story and queue its Cloudinary cleanup in the same transaction.
 router.delete('/:id', requireAuth, validatePostId, requireProfile, async (req, res, next) => {
-  const connection = await pool.getConnection();
-  let photoIds = [];
   try {
-    await connection.beginTransaction();
-    const [posts] = await connection.execute(
-      'SELECT id FROM posts WHERE id = ? AND author_user_id = ? FOR UPDATE',
-      [req.params.id, req.userId],
-    );
-    if (!posts.length) {
-      await connection.rollback();
-      return res.status(404).json({ error: { code: 'POST_NOT_FOUND', message: 'Post was not found.' } });
-    }
-    const [photos] = await connection.execute('SELECT image_url AS imageUrl FROM post_photos WHERE post_id = ? FOR UPDATE', [req.params.id]);
-    photoIds = [...new Set(photos.map(({ imageUrl }) => postPhotoPublicId(imageUrl)).filter(Boolean))];
-    if (photoIds.length) {
-      const placeholders = photoIds.map(() => '(?)').join(', ');
-      await connection.execute(`INSERT INTO pending_photo_deletes (cloudinary_public_id) VALUES ${placeholders}`, photoIds);
-    }
-    await connection.execute('DELETE FROM posts WHERE id = ? AND author_user_id = ?', [req.params.id, req.userId]);
-    await connection.commit();
+    const removed = await deletePostWithPhotos(req.params.id, { authorUserId: req.userId });
+    if (!removed) return res.status(404).json({ error: { code: 'POST_NOT_FOUND', message: 'Post was not found.' } });
+    res.status(204).end();
   } catch (error) {
-    await connection.rollback().catch(() => {});
-    return next(error);
-  } finally {
-    connection.release();
+    next(error);
   }
-  await Promise.all(photoIds.map((id) => clearQueuedPhoto(id)
-    .catch(() => console.error('Post deleted; photo cleanup pending:', id))));
-  res.status(204).end();
 });
 
-router.patch('/:id', requireAuth, validatePostId, requireProfile, async (req, res, next) => {
+router.patch('/:id', requireAuth, validatePostId, requireProfile, requireNotBanned, async (req, res, next) => {
   const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
   if (!body || body.length > 2000) {
     return res.status(400).json({ error: { code: 'INVALID_POST', message: 'Story text is required and must be 2000 characters or fewer.' } });
@@ -314,16 +279,16 @@ async function sendLikeResult(req, res, userId) {
   const [[row]] = await pool.execute(
     `SELECT COUNT(l.user_id) AS likesCount, COUNT(CASE WHEN l.user_id = ? THEN 1 END) AS liked
      FROM posts p LEFT JOIN post_likes l ON l.post_id = p.id
-     WHERE p.id = ? AND p.visibility = 'public' GROUP BY p.id`,
+     WHERE p.id = ? AND ${VISIBLE_POST} GROUP BY p.id`,
     [userId, req.params.id],
   );
   if (!row) return res.status(404).json({ error: { code: 'POST_NOT_FOUND', message: 'Post was not found.' } });
   res.set('Cache-Control', 'private, no-store').json({ data: { likesCount: Number(row.likesCount), liked: Boolean(Number(row.liked)) } });
 }
 
-router.post('/:id/likes', requireAuth, validatePostId, requireProfile, async (req, res, next) => {
+router.post('/:id/likes', requireAuth, validatePostId, requireProfile, requireNotBanned, async (req, res, next) => {
   try {
-    const [posts] = await pool.execute("SELECT id FROM posts WHERE id = ? AND visibility = 'public'", [req.params.id]);
+    const [posts] = await pool.execute(`SELECT p.id FROM posts p WHERE p.id = ? AND ${VISIBLE_POST}`, [req.params.id]);
     if (!posts.length) return res.status(404).json({ error: { code: 'POST_NOT_FOUND', message: 'Post was not found.' } });
     await pool.execute('INSERT IGNORE INTO post_likes (post_id, user_id) VALUES (?, ?)', [req.params.id, req.userId]);
     await sendLikeResult(req, res, req.userId);
@@ -347,33 +312,33 @@ router.get('/:id/comments', async (req, res, next) => {
     return res.status(400).json({ error: { code: 'INVALID_POST_ID', message: 'Post ID must be a positive integer.' } });
   }
   try {
-    const [posts] = await pool.execute("SELECT id FROM posts WHERE id = ? AND visibility = 'public'", [req.params.id]);
+    const [posts] = await pool.execute(`SELECT p.id FROM posts p WHERE p.id = ? AND ${VISIBLE_POST}`, [req.params.id]);
     if (!posts.length) return res.status(404).json({ error: { code: 'POST_NOT_FOUND', message: 'Post was not found.' } });
     const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 100, 1), 100);
     const offset = Number(req.query.offset ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10_000) return res.status(400).json({ error: { code: 'INVALID_OFFSET', message: 'Invalid comment offset.' } });
     const [comments] = await pool.execute(
-      `SELECT c.id, c.body, c.created_at AS createdAt, u.display_name AS author
+      `SELECT c.id, c.body, c.created_at AS createdAt, u.display_name AS author, u.id AS authorId
        FROM post_comments c JOIN users u ON u.id = c.author_user_id
-       WHERE c.post_id = ? ORDER BY c.created_at, c.id LIMIT ${limit + 1} OFFSET ${offset}`,
+       WHERE c.post_id = ? AND u.banned_at IS NULL ORDER BY c.created_at, c.id LIMIT ${limit + 1} OFFSET ${offset}`,
       [req.params.id],
     );
-    res.json({ data: comments.slice(0, limit), nextOffset: comments.length > limit ? offset + limit : null });
+    res.json({ data: comments.slice(0, limit).map((comment) => ({ ...comment, authorId: Number(comment.authorId) })), nextOffset: comments.length > limit ? offset + limit : null });
   } catch (error) {
     next(error);
   }
 });
 
-router.post('/:id/comments', requireAuth, validateComment, requireProfile, async (req, res, next) => {
+router.post('/:id/comments', requireAuth, validateComment, requireProfile, requireNotBanned, async (req, res, next) => {
   try {
-    const [posts] = await pool.execute("SELECT id FROM posts WHERE id = ? AND visibility = 'public'", [req.params.id]);
+    const [posts] = await pool.execute(`SELECT p.id FROM posts p WHERE p.id = ? AND ${VISIBLE_POST}`, [req.params.id]);
     if (!posts.length) return res.status(404).json({ error: { code: 'POST_NOT_FOUND', message: 'Post was not found.' } });
     const [[author]] = await pool.execute('SELECT display_name AS author FROM users WHERE id = ?', [req.userId]);
     const [result] = await pool.execute(
       'INSERT INTO post_comments (post_id, author_user_id, body) VALUES (?, ?, ?)',
       [req.params.id, req.userId, req.commentBody],
     );
-    res.status(201).json({ data: { id: result.insertId, body: req.commentBody, author: author.author } });
+    res.status(201).json({ data: { id: result.insertId, body: req.commentBody, author: author.author, authorId: Number(req.userId) } });
   } catch (error) {
     next(error);
   }
