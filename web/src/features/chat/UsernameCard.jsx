@@ -49,7 +49,7 @@ export default function UsernameCard({ getToken }) {
         <button className="primary-button" type="submit" disabled={saving || value.trim().length < 3}>{t('Save')}</button>
         {username && <button type="button" className="text-button" onClick={() => setEditing(false)}>{t('Cancel')}</button>}
       </div>
-      <small id="chat-username-hint">{t('3–20 characters: letters a–z, numbers, dots or underscores.')}</small>
+      <small id="chat-username-hint">{t('3–20 characters: letters a–z, numbers, dots, hyphens or underscores.')}</small>
       {error && <p className="form-error" role="alert">{error}</p>}
     </form>
   );
