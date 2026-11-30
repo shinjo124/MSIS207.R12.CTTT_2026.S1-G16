@@ -49,3 +49,9 @@ test('the people search ignores a leading @ and escapes LIKE wildcards', () => {
   assert.deepEqual(searchPattern('@Kiet'), { text: 'kiet', like: '%kiet%', prefix: 'kiet%' });
   assert.equal(searchPattern('a_b%').like, '%a\\_b\\%%');
 });
+
+test('Clerk-style usernames with a hyphen are accepted', () => {
+  assert.equal(validateUsername('JayJay'), 'jayjay');
+  assert.equal(validateUsername('kiet-quoc'), 'kiet-quoc');
+  for (const bad of ['-kiet', 'kiet-', 'ki--et', 'ki-.et']) assert.equal(validateUsername(bad), null, bad);
+});

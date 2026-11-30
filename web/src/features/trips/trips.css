@@ -42,6 +42,11 @@
 .trip-card-budget { display: grid; gap: 4px; color: #a63d28; font-size: 15px; font-weight: 800; text-align: right; }
 .trip-card-budget small { color: var(--muted); font-size: 12px; font-weight: 600; }
 .trip-card-body { display: grid; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
+.trip-card-members { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; color: var(--teal-dark); font-weight: 650; }
+.trip-card-members > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trip-card-avatars { display: flex; flex: 0 0 auto; }
+.trip-member-avatar { display: grid; width: 26px; height: 26px; place-items: center; margin-left: -7px; border: 2px solid var(--white); border-radius: 50%; background: var(--teal-dark); color: var(--cream); font-size: 11px; font-weight: 800; object-fit: cover; }
+.trip-member-avatar:first-child { margin-left: 0; }
 .trip-card-body strong { overflow: hidden; color: var(--teal-dark); font-family: var(--font-sans); font-size: 21px; font-weight: 650; letter-spacing: -.015em; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Trip detail */
