@@ -436,7 +436,7 @@ a.sign-in { display: inline-flex; align-items: center; text-decoration: none; }
   .topbar .app-nav .nav-link { min-width: 76px; padding-inline: 3px; font-size: 12px; }
 }
 @media (max-width: 640px) {
-  .topbar .app-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin-left: 0; padding: 0 0 8px; }
+  .topbar .app-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; gap: 3px; margin-left: 0; padding: 0 0 8px; }
   .topbar .app-nav .nav-link { min-width: 0; padding: 8px 3px; font-size: 12px; text-align: center; white-space: normal; }
   .topbar .auth-controls { margin-left: auto; }
 }
