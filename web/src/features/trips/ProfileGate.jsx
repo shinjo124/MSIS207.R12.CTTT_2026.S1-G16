@@ -6,7 +6,7 @@ export default function ProfileGate({ isSignedIn, profileStatus, profileError, a
     return (
       <div className="panel empty-panel">
         <p>{t("Sign in to {action}.", { action: t(action) })}</p>
-        <a className="primary-button" href={`/sign-in?redirect_url=${encodeURIComponent(window.location.pathname + window.location.search)}`}>{t("Sign in")}</a>
+        <a className="primary-button" href={`/sign-in?redirect_url=${encodeURIComponent(window.location.href)}`}>{t("Sign in")}</a>
       </div>
     );
   }
