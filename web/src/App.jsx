@@ -64,10 +64,12 @@ export default function App(props) {
 
   if (path === '/invite') return <main className="page-shell"><Topbar getToken={props.getToken} isSignedIn={props.isSignedIn} /><Suspense fallback={<p role="status">{t("Loading…")}</p>}><InvitePage {...props} /></Suspense></main>;
 
-  if (path === '/trips') {
-    return <main className="page-shell"><Topbar getToken={props.getToken} isSignedIn={props.isSignedIn} active="trips" /><Suspense fallback={<p role="status">{t("Loading…")}</p>}><TripsPage {...props} /></Suspense></main>;
-  }
   // Give each route one animated container that survives its loading and profile states.
+  if (path === '/trips') {
+    return <main className="page-shell"><Topbar getToken={props.getToken} isSignedIn={props.isSignedIn} active="trips" />
+      <div><Suspense fallback={<p role="status">{t("Loading…")}</p>}><TripsPage {...props} /></Suspense></div>
+    </main>;
+  }
   if (path === '/messages') {
     return <main className="page-shell"><Topbar getToken={props.getToken} isSignedIn={props.isSignedIn} active="messages" />
       <div key="messages">
