@@ -19,8 +19,8 @@ export default function ChatNavLink({ getToken, active }) {
 
   return (
     <a className="nav-link chat-nav-link" href="/messages" aria-current={active ? 'page' : undefined}>
-      <span>{t('Messages')}</span>
-      {unread > 0 && <b className="chat-badge" aria-label={t('{n} unread messages', { n: unread })}>{unread > 99 ? '99+' : unread}</b>}
+      <span style={{ viewTransitionName: 'main-nav-label-messages' }}>{t('Messages')}</span>
+      {unread > 0 && <b className="chat-badge" style={{ viewTransitionName: 'main-nav-messages-unread' }} aria-label={t('{n} unread messages', { n: unread })}>{unread > 99 ? '99+' : unread}</b>}
     </a>
   );
 }
