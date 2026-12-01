@@ -67,6 +67,7 @@ export default function App(props) {
   if (path === '/trips') {
     return <main className="page-shell"><Topbar getToken={props.getToken} isSignedIn={props.isSignedIn} active="trips" /><Suspense fallback={<p role="status">{t("Loading…")}</p>}><TripsPage {...props} /></Suspense></main>;
   }
+  // Give each route one animated container that survives its loading and profile states.
   if (path === '/messages') {
     return <main className="page-shell"><Topbar getToken={props.getToken} isSignedIn={props.isSignedIn} active="messages" />
       <div key="messages">
