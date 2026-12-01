@@ -406,3 +406,27 @@ JOIN (
 ) p ON d.name = p.destination_name AND d.country = 'Vietnam' AND d.custom_trip_id IS NULL
 ON DUPLICATE KEY UPDATE category = VALUES(category), address = VALUES(address), summary = VALUES(summary),
   summary_vi = VALUES(summary_vi), map_query = VALUES(map_query);
+
+-- Older seeds used a shorter name for this museum. Keep the bilingual record and move any
+-- story links before removing the alias. Both statements are safe to re-run.
+START TRANSACTION;
+
+UPDATE posts AS post
+JOIN places AS legacy ON legacy.id = post.place_id
+JOIN destinations AS province ON province.id = legacy.destination_id
+JOIN places AS museum ON museum.destination_id = province.id
+  AND museum.name = 'Bảo tàng Chiến thắng lịch sử Điện Biên Phủ'
+SET post.place_id = museum.id
+WHERE province.name = 'Dien Bien' AND province.country = 'Vietnam'
+  AND province.custom_trip_id IS NULL
+  AND legacy.name = 'Bảo tàng Chiến thắng Điện Biên Phủ';
+
+DELETE legacy FROM places AS legacy
+JOIN destinations AS province ON province.id = legacy.destination_id
+JOIN places AS museum ON museum.destination_id = province.id
+  AND museum.name = 'Bảo tàng Chiến thắng lịch sử Điện Biên Phủ'
+WHERE province.name = 'Dien Bien' AND province.country = 'Vietnam'
+  AND province.custom_trip_id IS NULL
+  AND legacy.name = 'Bảo tàng Chiến thắng Điện Biên Phủ';
+
+COMMIT;

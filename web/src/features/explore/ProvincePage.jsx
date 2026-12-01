@@ -14,6 +14,7 @@ export default function ProvincePage({ destinationId }) {
   const [error, setError] = useState('');
   const [category, setCategory] = useState('');
   const [ideas, setIdeas] = useState([]);
+  const [failedPhotoUrls, setFailedPhotoUrls] = useState({});
   const language = getLanguage();
 
   useEffect(() => {
@@ -39,6 +40,7 @@ export default function ProvincePage({ destinationId }) {
 
   const name = provinceName(province, language);
   const categories = placeCategories(places);
+  const hasPlacePhoto = (place) => Boolean(place.imageUrl) && failedPhotoUrls[place.id] !== place.imageUrl;
   const visible = category ? places.filter((place) => place.category === category) : places;
 
   return (
@@ -71,12 +73,17 @@ export default function ProvincePage({ destinationId }) {
         <ul className="province-place-grid">
           {visible.map((place) => (
             <li key={place.id} className="province-place has-photo">
-              {!place.imageUrl && <div className={`province-place-photo is-empty tag-${place.category.toLowerCase()}`} aria-hidden="true"><span>{place.name.slice(0, 1)}</span></div>}
-              {place.imageUrl && (
-                <figure className="province-place-photo">
-                  <img src={place.imageUrl} alt={place.name} loading="lazy" />
-                </figure>
-              )}
+              <figure className={`province-place-photo tag-${place.category.toLowerCase()}`}>
+                <span aria-hidden="true">{place.name.slice(0, 1)}</span>
+                {hasPlacePhoto(place) && (
+                  <img
+                    src={place.imageUrl}
+                    alt={place.name}
+                    loading="lazy"
+                    onError={() => setFailedPhotoUrls((previous) => ({ ...previous, [place.id]: place.imageUrl }))}
+                  />
+                )}
+              </figure>
               <span className={`place-tag tag-${place.category.toLowerCase()}`}>{t(place.category)}</span>
               <h3>{place.name}</h3>
               {place.address && <small>{place.address}</small>}
@@ -91,7 +98,7 @@ export default function ProvincePage({ destinationId }) {
       {(() => {
         const credits = [
           ...(province.imageUrl && province.imageCredit ? [{ key: 'hero', name, credit: province.imageCredit, license: province.imageLicense, url: province.imagePageUrl }] : []),
-          ...places.filter((place) => place.imageUrl && place.imageCredit).map((place) => ({ key: place.id, name: place.name, credit: place.imageCredit, license: place.imageLicense, url: place.imagePageUrl })),
+          ...places.filter((place) => hasPlacePhoto(place) && place.imageCredit).map((place) => ({ key: place.id, name: place.name, credit: place.imageCredit, license: place.imageLicense, url: place.imagePageUrl })),
         ];
         return credits.length > 0 && (
           <details className="photo-credits">
