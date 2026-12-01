@@ -23,6 +23,7 @@ export default {
   "Google sign-in could not be verified. Try again.": "Không xác minh được đăng nhập Google. Hãy thử lại.",
   "Welcome, {name}!": "Chào mừng, {name}!",
   "Account": "Tài khoản",
+  "Change username": "Đổi username",
   "Sign out": "Đăng xuất",
   "Username": "Username",
   "Continue": "Tiếp tục",
