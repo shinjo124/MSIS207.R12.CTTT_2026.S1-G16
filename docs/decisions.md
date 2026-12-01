@@ -2,7 +2,7 @@
 
 Keep this log short. Record decisions that affect architecture, scope, or team integration; revisit a decision only when a stated condition changes.
 
-## D-001 — Use Clerk for authentication
+## D-001 — Use Clerk for authentication (replaced by D-008)
 
 - **Status:** Decided
 - **Decision:** Clerk owns sign-up, sign-in, sign-out, and credential security. The API verifies Clerk sessions and maps the Clerk user ID to a local `users` row.
@@ -60,3 +60,9 @@ Keep this log short. Record decisions that affect architecture, scope, or team i
 - [TiDB Cloud TLS with mysql2](https://docs.pingcap.com/tidb/dev/dev-guide-sample-application-nodejs-mysql2/)
 - [TiDB CHECK constraint behavior](https://docs.pingcap.com/tidb/dev/constraints/)
 - [TiDB Cloud Starter backup limits](https://docs.pingcap.com/tidbcloud/backup-and-restore-serverless/)
+
+## D-008 — Replace Clerk with Google sign-in
+
+- **Context:** The team wanted sign-in with a Google account only and no Clerk dependency.
+- **Decision:** The web shows Google's sign-in button. `POST /api/auth/google` verifies the Google ID token with Google's public keys and issues a Tripo token (HMAC-SHA256, 7 days, signed with `AUTH_SECRET`). Accounts are keyed by `google_sub`; an older Clerk account is linked once by its verified email. New accounts choose an @username before using the app.
+- **Consequence:** `GOOGLE_CLIENT_ID` and `AUTH_SECRET` replace the Clerk keys. Tokens cannot be revoked one by one before they expire; changing `AUTH_SECRET` signs everyone out, and bans apply at once because every request reloads the account.

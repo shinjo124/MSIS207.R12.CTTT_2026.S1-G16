@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { loadTripMembers } from '../src/services/trip-members.js';
-import { adoptClerkUsername } from '../src/services/clerk-profile.js';
 
 function sqlite() {
   const db = new DatabaseSync(':memory:');
@@ -26,16 +25,5 @@ test('trip members list the owner first, then joined friends, per trip', async (
   assert.deepEqual(members.get(10).map((m) => [m.id, m.isOwner]), [[2, true], [1, false], [3, false]]);
   assert.deepEqual(members.get(11), [{ id: 1, name: 'Kiet Quoc', username: 'jayjay', avatarUrl: 'https://img.test/k.png', isOwner: true }]);
   assert.equal((await loadTripMembers(adapter, [])).size, 0);
-  db.close();
-});
-
-test('the Clerk username becomes the Tripo username unless someone else has it', async () => {
-  const { db, adapter } = sqlite();
-  db.exec("INSERT INTO users (id, display_name, username) VALUES (1, 'Kiet', NULL), (2, 'Other', 'taken')");
-  assert.equal(await adoptClerkUsername(1, 'JayJay', adapter), 'jayjay');
-  assert.equal(db.prepare('SELECT username FROM users WHERE id = 1').get().username, 'jayjay');
-  assert.equal(await adoptClerkUsername(1, 'taken', adapter), null);
-  assert.equal(await adoptClerkUsername(1, null, adapter), null);
-  assert.equal(db.prepare('SELECT username FROM users WHERE id = 1').get().username, 'jayjay');
   db.close();
 });

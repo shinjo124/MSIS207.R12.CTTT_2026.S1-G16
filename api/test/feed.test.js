@@ -18,7 +18,6 @@ test('presentation story seed uses public posts without demo labels and avoids d
 
 // Exercise the HTTP feed against local rows so page boundaries, visibility, and comments can be checked together.
 test('public feed and comments return all pages and exclude private, hidden and banned content', async (t) => {
-  delete process.env.CLERK_SECRET_KEY; // Test process serves anonymous requests.
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(`

@@ -27,7 +27,7 @@ export function messagePreview(body, max = 80) {
 }
 
 // Tripo usernames: 3–20 characters, a–z, 0–9, dot, hyphen or underscore; no symbol at either end,
-// no two in a row. "@kiet.tran" and "Kiet.Tran" both become "kiet.tran". Hyphens match Clerk usernames.
+// no two in a row. "@kiet.tran" and "Kiet.Tran" both become "kiet.tran". Hyphens are allowed too.
 export const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9]|[._-](?=[a-z0-9])){2,19}$/;
 const RESERVED_USERNAMES = new Set(['admin', 'administrator', 'tripo', 'tribot', 'support', 'help', 'system', 'root', 'api', 'www', 'moderator', 'mod']);
 
