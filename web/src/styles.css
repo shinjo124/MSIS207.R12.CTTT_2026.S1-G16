@@ -443,7 +443,13 @@ a.sign-in { display: inline-flex; align-items: center; text-decoration: none; }
 
 ::view-transition-group(main-nav-indicator) { animation-duration: 360ms; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
 ::view-transition-group(main-nav-indicator) { z-index: 1; }
-::view-transition-group(main-nav-label-home), ::view-transition-group(main-nav-label-trips), ::view-transition-group(main-nav-label-explore), ::view-transition-group(main-nav-label-stories) { z-index: 2; animation-duration: 0ms; }
+::view-transition-group(main-nav-label-home),
+::view-transition-group(main-nav-label-trips),
+::view-transition-group(main-nav-label-explore),
+::view-transition-group(main-nav-label-stories),
+::view-transition-group(main-nav-label-messages),
+::view-transition-group(main-nav-messages-unread),
+::view-transition-group(main-nav-label-moderation) { z-index: 2; animation-duration: 0ms; }
 ::view-transition-old(main-nav-indicator) { animation: nav-indicator-fade-out 120ms ease 240ms both; }
 ::view-transition-new(main-nav-indicator) { animation: nav-indicator-fade-in 120ms ease 240ms both; }
 @keyframes nav-indicator-fade-out { to { opacity: 0; } }

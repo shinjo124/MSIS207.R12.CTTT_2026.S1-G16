@@ -36,7 +36,7 @@ export function Topbar({ getToken, active, isSignedIn }) {
       <nav className="app-nav" aria-label={t("Main navigation")}>
         {[['home', '/', isSignedIn ? t("Dashboard") : t("Home")], ['trips', '/trips', t("My trips")], ['explore', '/explore', t("Explore")], ['stories', '/stories', t("Stories")]].map(([key, href, label]) => <a key={key} className="nav-link" href={href} aria-current={active === key ? 'page' : key === 'trips' && active === 'trip-detail' ? 'location' : undefined}><span style={{ viewTransitionName: `main-nav-label-${key}` }}>{label}</span></a>)}
         {isSignedIn && getToken && <ChatNavLink getToken={getToken} active={active === 'messages'} />}
-        {isSignedIn && isModerator && <a className="nav-link moderation-nav-link" href="/moderation" aria-current={active === 'moderation' ? 'page' : undefined}><span>{t('Moderation')}</span></a>}
+        {isSignedIn && isModerator && <a className="nav-link moderation-nav-link" href="/moderation" aria-current={active === 'moderation' ? 'page' : undefined}><span style={{ viewTransitionName: 'main-nav-label-moderation' }}>{t('Moderation')}</span></a>}
       </nav>
       <LanguageSwitch />
       {getToken ? (isSignedIn
@@ -69,14 +69,16 @@ export default function App(props) {
   }
   if (path === '/messages') {
     return <main className="page-shell"><Topbar getToken={props.getToken} isSignedIn={props.isSignedIn} active="messages" />
-      {props.isSignedIn && props.profileStatus === 'ready'
-        ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><MessagesPage getToken={props.getToken} search={props.search} /></Suspense>
-        : <section className="panel empty-panel"><h1>{t('Messages')}</h1><p>{props.isSignedIn ? t('Setting up your profile…') : t('Sign in to message other travellers.')}</p></section>}
+      <div key="messages">
+        {props.isSignedIn && props.profileStatus === 'ready'
+          ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><MessagesPage getToken={props.getToken} search={props.search} /></Suspense>
+          : <section className="panel empty-panel"><h1>{t('Messages')}</h1><p>{props.isSignedIn ? t('Setting up your profile…') : t('Sign in to message other travellers.')}</p></section>}
+      </div>
     </main>;
   }
   if (path === '/moderation') {
     return <main className="page-shell"><Topbar getToken={props.getToken} isSignedIn={props.isSignedIn} active="moderation" />
-      <ModerationGate {...props} />
+      <div key="moderation"><ModerationGate {...props} /></div>
     </main>;
   }
   const tripId = path.match(/^\/trips\/(\d+)$/)?.[1];
