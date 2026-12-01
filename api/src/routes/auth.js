@@ -1,34 +1,34 @@
-import { clerkClient } from '@clerk/express';
 import { Router } from 'express';
-import { syncProfile } from '../services/profiles.js';
+import { loadProfile, upsertGoogleUser } from '../services/profiles.js';
 import { requireAuth } from '../middleware/require-auth.js';
 import { requireProfile } from '../middleware/require-profile.js';
 import { pool } from '../db/pool.js';
 import { validateUsername } from '../services/chat-rules.js';
 import { isModeratorEmail } from '../services/moderation.js';
+import { verifyGoogleCredential } from '../services/google-auth.js';
+import { authSecret, createSessionToken } from '../services/session-token.js';
 
 const router = Router();
 
-// Sync the Clerk account into MySQL before the browser opens features that need a local user ID.
-router.get('/me', requireAuth, async (req, res, next) => {
+function shapeMe(profile) {
+  return { ...profile, isModerator: isModeratorEmail(profile.email) };
+}
+
+// Sign in with Google: the browser sends Google's ID token, Tripo answers with its own 7-day token.
+router.post('/google', async (req, res, next) => {
+  if (!authSecret() || !process.env.GOOGLE_CLIENT_ID) {
+    return res.status(503).json({ error: { code: 'AUTH_NOT_CONFIGURED', message: 'Authentication is not configured.' } });
+  }
   try {
-    const clerkUser = await clerkClient.users.getUser(req.clerkUserId);
-    const email = clerkUser.primaryEmailAddress?.emailAddress;
-    if (!email) {
-      return res.status(422).json({
-        error: { code: 'EMAIL_REQUIRED', message: 'Your account needs a primary email address.' },
-      });
+    const identity = await verifyGoogleCredential(req.body?.credential);
+    if (!identity) {
+      return res.status(401).json({ error: { code: 'INVALID_GOOGLE_CREDENTIAL', message: 'Google sign-in could not be verified. Try again.' } });
     }
-
-    const displayName = [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(' ')
-      || email.split('@')[0];
-
-    const profile = await syncProfile(req.clerkUserId, email, displayName);
-    const [[status]] = await pool.execute('SELECT banned_at AS bannedAt FROM users WHERE id = ?', [profile.id]);
-    // The browser uses these two flags to show the Moderation page or a "banned" notice.
-    res.json({ data: { ...profile, isModerator: isModeratorEmail(email), banned: Boolean(status?.bannedAt) } });
+    const userId = await upsertGoogleUser(identity);
+    const session = createSessionToken(userId);
+    res.set('Cache-Control', 'no-store').json({ data: { ...session, user: shapeMe(await loadProfile(userId)) } });
   } catch (error) {
-    // Email is UNIQUE: a re-created Clerk account with an old email would otherwise be a 500.
+    // Email is UNIQUE: it can already belong to an account linked to a different Google account.
     if (error.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({
         error: { code: 'EMAIL_IN_USE', message: 'This email is already linked to another Tripo account.' },
@@ -36,6 +36,13 @@ router.get('/me', requireAuth, async (req, res, next) => {
     }
     next(error);
   }
+});
+
+// The signed-in account: profile, username (null until chosen) and moderator / banned flags.
+router.get('/me', requireAuth, requireProfile, async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store').json({ data: shapeMe(await loadProfile(req.userId)) });
+  } catch (error) { next(error); }
 });
 
 // The signed-in user's Tripo username (null until they choose one).
@@ -51,7 +58,7 @@ router.put('/username', requireAuth, requireProfile, async (req, res, next) => {
   const username = validateUsername(req.body?.username);
   if (!username) {
     return res.status(400).json({
-      error: { code: 'INVALID_USERNAME', message: 'Use 3–20 letters a–z, numbers, dots or underscores, without accents.' },
+      error: { code: 'INVALID_USERNAME', message: 'Use 3–20 letters a–z, numbers, dots, hyphens or underscores, without accents.' },
     });
   }
   try {

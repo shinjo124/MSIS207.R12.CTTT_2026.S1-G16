@@ -16,8 +16,8 @@ router.get('/trips/:tripId/share', requireAuth, async (req, res, next) => {
     const [rows] = await pool.execute(
       `SELECT t.share_token AS shareToken, t.share_enabled AS shareEnabled
        FROM trips t JOIN users u ON u.id = t.owner_user_id
-       WHERE t.id = ? AND u.clerk_user_id = ?`,
-      [tripId, req.clerkUserId],
+       WHERE t.id = ? AND u.id = ?`,
+      [tripId, req.authUserId],
     );
     if (!rows.length) {
       return res.status(404).json({ error: { code: 'TRIP_NOT_FOUND', message: 'Trip was not found.' } });
@@ -44,8 +44,8 @@ router.post('/trips/:tripId/share', requireAuth, async (req, res, next) => {
     const shareToken = randomBytes(32).toString('hex');
     const [result] = await pool.execute(
       `UPDATE trips SET share_token = ?, share_enabled = 1, revision = revision + 1
-       WHERE id = ? AND owner_user_id = (SELECT id FROM users WHERE clerk_user_id = ?)`,
-      [shareToken, tripId, req.clerkUserId],
+       WHERE id = ? AND owner_user_id = ?`,
+      [shareToken, tripId, req.authUserId],
     );
     if (!result.affectedRows) {
       return res.status(404).json({ error: { code: 'TRIP_NOT_FOUND', message: 'Trip was not found.' } });
@@ -67,15 +67,15 @@ router.delete('/trips/:tripId/share', requireAuth, async (req, res, next) => {
   try {
     const [result] = await pool.execute(
       `UPDATE trips SET share_token = NULL, share_enabled = 0, revision = revision + 1
-       WHERE id = ? AND owner_user_id = (SELECT id FROM users WHERE clerk_user_id = ?)`,
-      [tripId, req.clerkUserId],
+       WHERE id = ? AND owner_user_id = ?`,
+      [tripId, req.authUserId],
     );
     if (!result.affectedRows) {
       const [ownedTrips] = await pool.execute(
         `SELECT t.id FROM trips t
          JOIN users u ON u.id = t.owner_user_id
-         WHERE t.id = ? AND u.clerk_user_id = ?`,
-        [tripId, req.clerkUserId],
+         WHERE t.id = ? AND u.id = ?`,
+        [tripId, req.authUserId],
       );
       if (!ownedTrips.length) {
         return res.status(404).json({

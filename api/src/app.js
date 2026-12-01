@@ -1,6 +1,5 @@
 import cors from 'cors';
 import express from 'express';
-import { clerkMiddleware, getAuth } from '@clerk/express';
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { readFile } from 'node:fs/promises';
 import { parse } from 'yaml';
@@ -20,6 +19,7 @@ import chatRouter from './routes/chat.js';
 import moderationRouter from './routes/moderation.js';
 import { isTripSyncRequest, tripSyncKey } from './services/trip-sync-limit.js';
 import { apiLimitKey } from './services/api-limit.js';
+import { readAuth } from './middleware/require-auth.js';
 
 const app = express();
 // Swagger serves the same OpenAPI contract that lives in the repo.
@@ -60,10 +60,7 @@ const apiLimiter = rateLimit({
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   // Isolate authenticated users and unrelated API areas from a shared-IP bucket.
-  keyGenerator: (req) => {
-    const auth = process.env.CLERK_SECRET_KEY ? getAuth(req) : null;
-    return apiLimitKey({ userId: auth?.isAuthenticated ? auth.userId : null, ip: ipKeyGenerator(req.ip), path: req.originalUrl });
-  },
+  keyGenerator: (req) => apiLimitKey({ userId: req.auth?.userId ?? null, ip: ipKeyGenerator(req.ip), path: req.originalUrl }),
   message: { error: { code: 'RATE_LIMITED', message: 'Too many requests. Try again later.' } },
 });
 // An open trip can poll often. Keep that traffic in a separate rate-limit bucket.
@@ -72,10 +69,7 @@ const tripSyncLimiter = rateLimit({
   limit: 600,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
-  keyGenerator: (req) => {
-    const auth = process.env.CLERK_SECRET_KEY ? getAuth(req) : null;
-    return tripSyncKey(auth?.isAuthenticated ? auth.userId : null, ipKeyGenerator(req.ip));
-  },
+  keyGenerator: (req) => tripSyncKey(req.auth?.userId ?? null, ipKeyGenerator(req.ip)),
   message: { error: { code: 'RATE_LIMITED', message: 'Too many trip refreshes. Try again later.' } },
 });
 
@@ -87,12 +81,8 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 app.use(express.json({ limit: '1mb' }));
-if (process.env.CLERK_SECRET_KEY) {
-  app.use(clerkMiddleware({
-    // Local Clerk tokens were issued ~95s ahead; Vercel keeps Clerk's 5s default.
-    clockSkewInMs: process.env.VERCEL ? undefined : 120_000,
-  }));
-}
+// Read the Tripo sign-in token (if any) once; requireAuth and the rate limits use req.auth.
+app.use(readAuth);
 // These request counters restart with each API process. The shared write limiter uses the database instead.
 app.use('/api', (req, res, next) => (isTripSyncRequest(req) ? tripSyncLimiter : apiLimiter)(req, res, next));
 app.get('/api-docs/openapi.json', (_req, res) => res.json(openApiDocument));

@@ -3,7 +3,6 @@ import { apiRequest } from '../../lib/api.js';
 import { emitLocalChatEvent, isRealtime, onChatEvent, startChatRealtime } from '../../lib/chat-realtime.js';
 import { getLanguage, t } from '../../lib/i18n.js';
 import { formatDateTime } from '../trips/trip-format.js';
-import UsernameCard from './UsernameCard.jsx';
 import './chat.css';
 
 function Avatar({ name, url, group = false }) {
@@ -116,7 +115,6 @@ export default function MessagesPage({ getToken, search = '' }) {
     <section className={`chat-page${openId ? ' has-open' : ''}`} aria-label={t('Messages')}>
       <aside className="chat-sidebar">
         <h1>{t('Messages')}</h1>
-        <UsernameCard getToken={getToken} />
         <label className="chat-search">
           <span className="visually-hidden">{t('Find people')}</span>
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('Search by @username or name…')} />

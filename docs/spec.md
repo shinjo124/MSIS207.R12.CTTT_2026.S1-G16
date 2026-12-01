@@ -12,11 +12,11 @@ The target is a public production release for real users, with open registration
 
 - Frontend: React + Vite in `web/`.
 - API: Node.js + Express REST API using ES modules in `api/`.
-- Authentication: Clerk. The API verifies Clerk sessions; the app stores a local user profile mapped by Clerk user ID. Tripo does not store passwords.
+- Authentication: Google sign-in. The API verifies Google's ID token (signature, audience, issuer, expiry, verified email), maps the Google subject ID to a local user and issues a 7-day Tripo token signed with `AUTH_SECRET`. Tripo does not store passwords.
 - Database: MySQL through `mysql2/promise`; schema migrations and seed data live in `api/database/`. Target TiDB Cloud Starter in MySQL compatibility mode for production and labelled sample content in one shared database; the provisioned database is named `tripo` and requires TLS. Its current deployment state must be verified.
 - Hosting: deploy `web/` and `api/` as separate Vercel projects from this monorepo. The API runs as a Vercel Function. The shared database is managed and remote; do not use a teammate's laptop database.
 - Local development: developers may use local MySQL. Production and shared demos must use the managed remote database, never a teammate's laptop database.
-- Secrets: never commit `.env`, keys, or passwords. Commit `.env.example` only. Keep Clerk secret, database credentials, and provider secrets in the API deployment's environment settings. Only public client keys may use the Vite `VITE_` prefix.
+- Secrets: never commit `.env`, keys, or passwords. Commit `.env.example` only. Keep `AUTH_SECRET`, database credentials, and provider secrets in the API deployment's environment settings. Only public client keys may use the Vite `VITE_` prefix.
 
 The API must handle requests without relying on in-memory state surviving between invocations. Collaboration uses the shared database revision and bounded HTTP long polling; no always-open server or process-local event registry is required. See `adr/0001-bounded-trip-long-polling.md` for the transport and its costs.
 
@@ -24,7 +24,7 @@ The API must handle requests without relying on in-memory state surviving betwee
 
 ### Core trip flow
 
-1. **Authentication and profile**: register/sign in/sign out through Clerk. Create or update a local profile from the verified Clerk identity. Reject unauthenticated writes.
+1. **Authentication and profile**: sign in/sign out with Google. Create or update a local profile from the verified Google identity; a new account chooses its @username before using the app. Reject unauthenticated writes.
 2. **Trips**: an organizer creates, reads, updates, and deletes a trip with title, one or more destinations, start date, end date, group size, one currency code, and whole-trip budget.
 3. **Itinerary**: one day per calendar date in the inclusive trip date range. The owner and invited members add, edit, and delete activities. Calendar gestures move events across dates and hours, resize duration, and move between timed and unscheduled areas. An Edit form provides a keyboard alternative.
 4. **Activities**: category, optional local time and duration, place/city/address, planned cost, actual spend (nullable), note, manual visited check-in, and an “Open in Google Maps” search link built from the address (no Maps API key).
@@ -48,14 +48,14 @@ The API must handle requests without relying on in-memory state surviving betwee
 - **Conflicts and synchronization**: activity PATCH/DELETE require the version last read and return 409 `ACTIVITY_CONFLICT` for stale writes. Trip PUT requires the revision last read and returns 409 `TRIP_CONFLICT` if it changed. Trip revision increments in the same transaction as detail/activity changes. The visible online trip watches for revisions, refreshes only on change, and pauses while editing or saving. Schedule changes appear optimistically and are restored on failure.
 - **Time and offline behavior**: a trip uses an explicitly confirmed IANA destination zone. Activity dates and times are local wall times; do not infer a missing zone from the device. Loaded trip data stays readable in memory when offline. Calendar writes are disabled and trip mutations reject before changing local state; there is no offline write queue or persistence across reloads. DST gaps and ambiguous wall times remain unresolved.
 - **Share token**: generate a random high-entropy token on the server; never expose a sequential trip ID as the token. Revoked or replaced tokens stop working. The public endpoint returns only reader-safe fields and excludes private posts, credentials, and internal identifiers not needed by the viewer.
-- **Secrets and logs**: never return passwords, credentials, Clerk tokens, or share tokens in logs or error messages.
+- **Secrets and logs**: never return passwords, credentials, sign-in tokens, or share tokens in logs or error messages.
 - **Errors**: API errors use `{ "error": { "code": "...", "message": "..." } }`.
 - **SQL**: use parameterized queries.
 - **UI states**: every screen handles loading, empty, error, and success states.
 
 ## 5. Data model
 
-Core tables: `users` (with unique `clerk_user_id`), `trips`, `destinations`, `trip_destinations`, `trip_day_destinations`, and `activities`. The share token is stored on the trip.
+Core tables: `users` (with unique `google_sub`; `clerk_user_id` kept for older rows), `trips`, `destinations`, `trip_destinations`, `trip_day_destinations`, and `activities`. The share token is stored on the trip.
 
 Catalog destinations have a null `destinations.custom_trip_id`. A custom destination belongs to exactly one trip through that nullable foreign key, and its ID is linked through `trip_destinations` in visiting order. Custom destinations appear in that trip and its shared itinerary and are excluded from public catalog searches. They have a map search link and need confirmed location data before weather is available.
 

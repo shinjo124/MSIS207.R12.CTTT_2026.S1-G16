@@ -1,14 +1,14 @@
-import { findLocalUser } from '../services/profiles.js';
+import { findUserById } from '../services/profiles.js';
 import { isModeratorEmail } from '../services/moderation.js';
 
-// Run after requireAuth to translate the Clerk identity into the numeric ID used by MySQL.
-// The browser calls /api/auth/me after sign-in to create or refresh this profile.
+// Run after requireAuth to load the account named by the token (ban and moderator flags apply at once).
 export async function requireProfile(req, res, next) {
   try {
-    const user = await findLocalUser(req.clerkUserId);
+    const user = await findUserById(req.authUserId);
     if (!user) {
-      return res.status(409).json({
-        error: { code: 'PROFILE_NOT_READY', message: 'Load your profile before continuing.' },
+      // The account was deleted after the token was issued.
+      return res.status(401).json({
+        error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' },
       });
     }
     req.userId = user.id;
