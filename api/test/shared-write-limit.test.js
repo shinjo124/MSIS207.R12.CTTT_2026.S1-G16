@@ -50,10 +50,9 @@ test('write limiter fails closed when the shared database is unavailable', async
 });
 
 test('post routes enforce shared write and upload limits', async (t) => {
-  const previous = process.env.CLERK_SECRET_KEY;
-  process.env.CLERK_SECRET_KEY = 'fixture';
-  t.after(() => { if (previous === undefined) delete process.env.CLERK_SECRET_KEY; else process.env.CLERK_SECRET_KEY = previous; });
-  t.mock.module('@clerk/express', { namedExports: { getAuth: () => ({ userId: 'fixture', isAuthenticated: true }) } });
+  const previous = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = 'fixture-secret-that-is-at-least-32-chars';
+  t.after(() => { if (previous === undefined) delete process.env.AUTH_SECRET; else process.env.AUTH_SECRET = previous; });
   const { default: posts } = await import('../src/routes/posts.js');
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
@@ -71,6 +70,7 @@ test('post routes enforce shared write and upload limits', async (t) => {
   }));
   const app = express();
   app.use(express.json());
+  app.use((req, _res, next) => { req.auth = { userId: 1 }; next(); });
   app.use('/posts', posts);
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');

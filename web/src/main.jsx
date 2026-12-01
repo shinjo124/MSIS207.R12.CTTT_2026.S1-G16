@@ -1,10 +1,12 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ClerkProvider, SignIn, SignUp, useAuth } from '@clerk/react';
 import App, { LanguageSwitch } from './App.jsx';
 import '@fontsource-variable/dm-sans';
 import { apiRequest } from './lib/api.js';
 import { setViewer } from './lib/viewer.js';
+import { getToken, googleClientId, useSession } from './lib/auth.js';
+import SignInPage from './features/auth/SignInPage.jsx';
+import UsernameSetup from './features/auth/UsernameSetup.jsx';
 import { t } from './lib/i18n.js';
 import { useLanguage } from './lib/use-language.js';
 import { runViewTransition } from './lib/view-transition.js';
@@ -14,8 +16,6 @@ import './polish.css';
 import './modern.css';
 
 const ChatBubble = lazy(() => import('./features/assistant/ChatBubble.jsx'));
-
-const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
 const TAB_PATHS = ['/', '/trips', '/explore', '/stories'];
 const defaultDescription = document.querySelector('meta[name="description"]').content;
@@ -74,14 +74,18 @@ function AuthenticatedPages({ path, search, ...props }) {
   </>;
 }
 
-// Clerk provides the session. Tripo still needs a matching local profile before protected reads and writes.
+// Google proves who the user is; the Tripo token in lib/auth.js is the session. Protected screens also
+// wait for /api/auth/me, and a first-time account chooses its username before using the app.
 function AuthenticatedApp({ path, search }) {
-  const { getToken, isLoaded, isSignedIn, userId } = useAuth();
+  const session = useSession();
+  const isSignedIn = Boolean(session);
+  const userId = session?.userId ?? null;
+  const [profile, setProfile] = useState(null);
   const [profileStatus, setProfileStatus] = useState('signed-out');
   const [profileError, setProfileError] = useState('');
 
   useEffect(() => {
-    if (!isLoaded || !isSignedIn || path !== '/') return;
+    if (!isSignedIn || path !== '/') return;
     try {
       if (sessionStorage.getItem(INVITATION_RETURN_KEY) && sessionStorage.getItem(INVITATION_STORAGE_KEY)) {
         sessionStorage.removeItem(INVITATION_RETURN_KEY);
@@ -89,21 +93,21 @@ function AuthenticatedApp({ path, search }) {
         window.dispatchEvent(new PopStateEvent('popstate'));
       }
     } catch { /* The invitation can be reopened after sign in. */ }
-  }, [isLoaded, isSignedIn, path]);
+  }, [isSignedIn, path]);
 
   useEffect(() => {
-    if (!isLoaded) return;
     if (!isSignedIn) {
       setViewer(null);
+      setProfile(null);
       setProfileStatus('signed-out');
-      return;
+      return undefined;
     }
 
     const controller = new AbortController();
     setProfileStatus('loading');
     setProfileError('');
     apiRequest('/auth/me', { getToken, signal: controller.signal })
-      .then((result) => { setViewer(result?.data); setProfileStatus('ready'); })
+      .then((result) => { setViewer(result?.data); setProfile(result?.data); setProfileStatus('ready'); })
       .catch((error) => {
         if (error.name !== 'AbortError') {
           setProfileError(error.message);
@@ -112,15 +116,28 @@ function AuthenticatedApp({ path, search }) {
       });
 
     return () => controller.abort();
-  }, [getToken, isLoaded, isSignedIn, userId]);
+  }, [isSignedIn, userId]);
+
+  // Shared trip links stay readable without choosing a username.
+  if (profileStatus === 'ready' && profile && !profile.username && !path.startsWith('/share/')) {
+    return <main className="page-shell">
+      <header className="topbar">
+        <a className="brand" href="/" aria-label={t("Tripo home")}><span className="brand-mark" aria-hidden="true">T</span> tripo</a>
+        <LanguageSwitch />
+      </header>
+      <section className="auth-page">
+        <UsernameSetup getToken={getToken} profile={profile} onSaved={(username) => { const next = { ...profile, username }; setProfile(next); setViewer(next); }} />
+      </section>
+    </main>;
+  }
 
   return <>
-    <AuthenticatedPages key={userId || 'guest'} path={path} search={search} getToken={getToken} isSignedIn={isLoaded && Boolean(isSignedIn)} profileStatus={isLoaded ? profileStatus : 'loading'} profileError={profileError} />
-    {isLoaded && isSignedIn && profileStatus === 'ready' && <Suspense fallback={null}><ChatBubble key={userId} path={path} getToken={getToken} /></Suspense>}
+    <AuthenticatedPages key={userId || 'guest'} path={path} search={search} getToken={getToken} isSignedIn={isSignedIn} profileStatus={profileStatus} profileError={profileError} />
+    {isSignedIn && profileStatus === 'ready' && <Suspense fallback={null}><ChatBubble key={userId} path={path} getToken={getToken} /></Suspense>}
   </>;
 }
 
-function AuthPage({ signUp }) {
+function AuthPage() {
   return (
     <main className="page-shell">
       <header className="topbar">
@@ -129,7 +146,7 @@ function AuthPage({ signUp }) {
         <LanguageSwitch />
       </header>
       <section className="auth-page">
-        {signUp ? <SignUp path="/sign-up" /> : <SignIn path="/sign-in" />}
+        <SignInPage />
       </section>
     </main>
   );
@@ -163,8 +180,8 @@ function AppRoot() {
   }, []);
   const url = new URL(path, window.location.origin);
   const pathname = url.pathname.replace(/\/+$/, '') || '/';
-  if (pathname === '/sign-up' || pathname.startsWith('/sign-up/')) return <AuthPage signUp />;
-  if (pathname === '/sign-in' || pathname.startsWith('/sign-in/')) return <AuthPage />;
+  // /sign-up is kept for old links: Google sign-in creates new accounts too.
+  if (pathname === '/sign-in' || pathname === '/sign-up') return <AuthPage />;
   return <AuthenticatedApp path={pathname} search={url.search} />;
 }
 
@@ -172,14 +189,6 @@ function LanguageRoot() { useLanguage(); return <App />; }
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    {publishableKey
-      ? <ClerkProvider
-          publishableKey={publishableKey}
-          signInUrl="/sign-in"
-          signUpUrl="/sign-up"
-          signInFallbackRedirectUrl="/"
-          signUpFallbackRedirectUrl="/"
-        ><AppRoot /></ClerkProvider>
-      : <LanguageRoot />}
+    {googleClientId ? <AppRoot /> : <LanguageRoot />}
   </React.StrictMode>,
 );

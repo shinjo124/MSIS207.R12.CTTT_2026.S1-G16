@@ -214,6 +214,28 @@ footer { display: flex; align-items: center; justify-content: space-between; gap
 footer > span:first-child { color: var(--teal-dark); font-size: 16px; font-weight: 800; }
 
 .auth-page { display: flex; justify-content: center; padding: 60px 0 80px; }
+.auth-card { display: grid; justify-items: center; gap: 14px; width: min(100%, 420px); padding: 36px 28px; border: 1px solid var(--line); border-radius: 24px; background: var(--white); box-shadow: var(--shadow); text-align: center; }
+.auth-card h1 { margin: 0; color: var(--teal-dark); font-size: clamp(26px, 5vw, 34px); }
+.auth-card p { margin: 0; color: var(--muted); }
+.auth-card > small { color: var(--muted); font-size: 12px; }
+.auth-avatar { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+.google-sign-in { display: grid; justify-items: center; gap: 8px; min-height: 44px; }
+.username-setup { display: grid; gap: 10px; width: 100%; text-align: left; }
+.username-setup > div { display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--white); }
+.username-setup > div:focus-within { border-color: var(--teal); box-shadow: 0 0 0 3px rgb(11 116 117 / 15%); }
+.username-setup span { color: var(--muted); font-weight: 800; }
+.username-setup input { flex: 1; min-width: 0; padding: 12px 0; border: 0; outline: 0; background: transparent; font: inherit; }
+.username-setup small { color: var(--muted); font-size: 12px; }
+a.sign-in { display: inline-flex; align-items: center; text-decoration: none; }
+.account-menu { position: relative; }
+.account-button { display: grid; width: 38px; height: 38px; padding: 0; overflow: hidden; place-items: center; border: 2px solid var(--white); border-radius: 50%; background: var(--teal-dark); box-shadow: 0 0 0 1px var(--line); color: var(--cream); cursor: pointer; font-weight: 800; }
+.account-button img { width: 100%; height: 100%; object-fit: cover; }
+.account-popover { position: absolute; z-index: 30; top: calc(100% + 10px); right: 0; display: grid; min-width: 230px; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--white); box-shadow: var(--shadow); }
+.account-who { display: grid; gap: 2px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.account-who strong { color: var(--teal-dark); }
+.account-who small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.account-popover button { padding: 12px 16px; border: 0; background: transparent; color: var(--teal-dark); cursor: pointer; font: inherit; font-weight: 650; text-align: left; }
+.account-popover button:hover, .account-popover button:focus-visible { background: #e5efeb; }
 
 @media (max-width: 900px) {
   .hero { min-height: 0; gap: 28px; padding: 42px; }
