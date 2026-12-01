@@ -16,7 +16,6 @@
     "provinces:images": "node scripts/province-images.js"
   },
   "dependencies": {
-    "@clerk/express": "^2.1.88",
     "cloudinary": "^2.9.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

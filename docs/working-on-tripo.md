@@ -5,9 +5,9 @@ This guide describes the current implementation. Read `PRODUCT.md` for product i
 ## First local run
 
 1. Use Node.js 24 LTS and local MySQL. Create `tripo_dev` with `utf8mb4`, matching `api/.env.example`.
-2. Copy `api/.env.example` to `api/.env`. Configure the local database, `CLIENT_ORIGIN=http://localhost:5173`, and Clerk server keys. Never use the shared demo database for automated tests.
+2. Copy `api/.env.example` to `api/.env`. Configure the local database, `CLIENT_ORIGIN=http://localhost:5173`, `GOOGLE_CLIENT_ID` and `AUTH_SECRET`. Never use the shared demo database for automated tests.
 3. Apply migration SQL files in numeric order, then the fictional seeds. Migrations are not all repeatable: record which files have been applied and do not blindly rerun them. SQL execution is manual; this repository has no migration CLI or automatic migration ledger.
-4. Copy `web/.env.example` to `web/.env.local`. Set `VITE_API_BASE_URL=http://localhost:4000` and the Clerk publishable key. Server secrets belong only in the API environment; no secret may use the `VITE_` prefix.
+4. Copy `web/.env.example` to `web/.env.local`. Set `VITE_API_BASE_URL=http://localhost:4000` and `VITE_GOOGLE_CLIENT_ID`. Server secrets belong only in the API environment; no secret may use the `VITE_` prefix.
 5. Open two terminals and run:
 
 ```sh
@@ -27,7 +27,7 @@ npm run build
 npm run dev
 ```
 
-The web runs on port 5173; the API on 4000. `/api/health` reports database connectivity, and `/api-docs` serves Swagger UI. Clerk sign-in requires a configured app and allowed redirect origins. Cloudinary is required for story photo uploads; OpenWeather is optional. Neither provider is required by the automated tests. If Vite reports `Outdated Optimize Dep` after SSR tests, restart the development server with `npm run dev -- --force`.
+The web runs on port 5173; the API on 4000. `/api/health` reports database connectivity, and `/api-docs` serves Swagger UI. Google sign-in requires an OAuth client whose Authorized JavaScript origins include `http://localhost:5173`. Cloudinary is required for story photo uploads; OpenWeather is optional. Neither provider is required by the automated tests. If Vite reports `Outdated Optimize Dep` after SSR tests, restart the development server with `npm run dev -- --force`.
 
 ## Architecture and ownership boundaries
 
@@ -35,7 +35,7 @@ The web runs on port 5173; the API on 4000. `/api/health` reports database conne
 flowchart LR
   UI[React routes and feature state] --> HTTP[apiRequest: bearer token and JSON or multipart]
   HTTP --> Routes[Express routes]
-  Clerk[Clerk identity] --> Auth[Auth and profile middleware]
+  Google[Google ID token] --> Auth[Auth and profile middleware]
   Auth --> Routes
   Routes --> Rules[Validation and services]
   Routes --> DB[(MySQL / TiDB)]

@@ -16,12 +16,12 @@ Tripo helps a group plan a multi-day trip together: pick destinations, build a d
 
 | Member | Student ID | Main work |
 |---|---|---|
-| Trần Quốc Kiệt | 24520916 | Authentication (Clerk), trips and activities API, trip form and itinerary UI, destination search, API docs deployment |
+| Trần Quốc Kiệt | 24520916 | Authentication (Google sign-in), trips and activities API, trip form and itinerary UI, destination search, API docs deployment |
 | Cao Phan Lâm | 24520926 | Project setup, database schema and hosting, stories feed and photo uploads, sharing, collaboration and live sync, calendar, dashboard, weather and news |
 
 ## Features
 
-- **Accounts** — email sign-in with Clerk; each account gets a Tripo profile.
+- **Accounts** — sign in with Google; each account gets a Tripo profile and chooses an @username on first sign-in.
 - **Trips** — title, one or more catalog or trip-specific custom destinations, dates (up to 60 days), group size, budget and currency, trip time zone. Catalog search ignores accents ("da lat" finds Đà Lạt).
 - **Itinerary and calendar** — activities per day with time, duration, category, place, planned cost and actual spend; mark places as visited.
 - **Budget** — planned vs. actual totals per day and per trip, exact decimal arithmetic.
@@ -42,10 +42,10 @@ Tripo helps a group plan a multi-day trip together: pick destinations, build a d
 
 | Layer | Technology |
 |---|---|
-| Front end | React 19 + Vite (single-page app), `@clerk/react` |
+| Front end | React 19 + Vite (single-page app), Google Identity Services button |
 | Back end | Node.js + Express 5 (ES modules), RESTful JSON API |
 | Database | MySQL (local) / TiDB Cloud Starter, MySQL-compatible (production), accessed with `mysql2` and parameterized SQL |
-| Auth | Clerk (Bearer session token verified by `@clerk/express`) |
+| Auth | Google sign-in; the API verifies Google's ID token and issues its own 7-day Bearer token (HMAC-signed with `AUTH_SECRET`) |
 | Files | Cloudinary (story photos) |
 | API docs | OpenAPI 3 (`docs/api/openapi.yaml`) served with Swagger UI |
 | Hosting | Vercel — two projects (`web/`, `api/`) on custom domains |
@@ -53,14 +53,14 @@ Tripo helps a group plan a multi-day trip together: pick destinations, build a d
 ```
 Browser (React SPA)  ──HTTPS + JSON──▶  Express REST API  ──SQL/TLS──▶  TiDB (MySQL)
 www.tripo.website        Bearer token      api.tripo.website                │
-        │                                       ├──▶ Clerk (verify user)
-        └──▶ Clerk (sign-in UI)                 ├──▶ Cloudinary (photos)
+        │                                       ├──▶ Google (verify ID token)
+        └──▶ Google (sign-in button)            ├──▶ Cloudinary (photos)
                                                 └──▶ OpenWeather, RSS news
 ```
 
 ## API overview
 
-All endpoints are under `/api`, exchange JSON, and return errors as `{ "error": { "code", "message" } }`. Protected endpoints need `Authorization: Bearer <Clerk session token>`. The full contract (55 paths, 69 operations) is in [Swagger UI](https://api.tripo.website/api-docs).
+All endpoints are under `/api`, exchange JSON, and return errors as `{ "error": { "code", "message" } }`. Protected endpoints need `Authorization: Bearer <Tripo token from POST /api/auth/google>`. The full contract (56 paths, 70 operations) is in [Swagger UI](https://api.tripo.website/api-docs).
 
 | Resource | Endpoints |
 |---|---|
@@ -86,7 +86,7 @@ api/                 Express API
   test/              node:test unit and route tests
 web/                 React + Vite app
   src/features/      trips (incl. calendar), posts, dashboard
-  src/lib/api.js     fetch wrapper that adds the Clerk token
+  src/lib/api.js     fetch wrapper that adds the Tripo token
   test/
 docs/
   api/openapi.yaml   API contract
@@ -108,8 +108,8 @@ Requirements: Node.js 24 LTS and MySQL 8.
    ```
 
 2. Apply every file in `api/database/migrations/` in numeric order, then every file in `api/database/seeds/` in numeric order (seed data is fictional and repeatable).
-3. Copy `api/.env.example` to `api/.env` and fill in the MySQL values, `CLERK_SECRET_KEY`, and (optional) Cloudinary, OpenWeather and Gemini (`GEMINI_API_KEY`) keys. Keep `DB_SSL=false` for local MySQL.
-4. Copy `web/.env.example` to `web/.env.local` and set `VITE_CLERK_PUBLISHABLE_KEY`.
+3. Copy `api/.env.example` to `api/.env` and fill in the MySQL values, `GOOGLE_CLIENT_ID`, `AUTH_SECRET` (32+ random characters), and (optional) Cloudinary, OpenWeather and Gemini (`GEMINI_API_KEY`) keys. Keep `DB_SSL=false` for local MySQL.
+4. Copy `web/.env.example` to `web/.env.local` and set `VITE_GOOGLE_CLIENT_ID` (the same public client ID). In Google Cloud Console, add `http://localhost:5173` and `https://www.tripo.website` as Authorized JavaScript origins of that OAuth client.
 5. Start both apps:
 
    ```bash
@@ -119,7 +119,7 @@ Requirements: Node.js 24 LTS and MySQL 8.
 
 Swagger UI runs locally at <http://localhost:4000/api-docs>. Run tests with `npm test` in `api/` and in `web/`.
 
-Secrets (Clerk secret, database password, Cloudinary secret, OpenWeather key, Gemini key) belong only in `api/.env`; never commit `.env` files or put secrets in `VITE_*` variables.
+Secrets (`AUTH_SECRET`, database password, Cloudinary secret, OpenWeather key, Gemini key) belong only in `api/.env`; never commit `.env` files or put secrets in `VITE_*` variables.
 
 ## Further reading
 

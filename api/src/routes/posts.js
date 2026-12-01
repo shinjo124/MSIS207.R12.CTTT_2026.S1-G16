@@ -1,5 +1,4 @@
 import { fileTypeFromBuffer } from 'file-type';
-import { getAuth } from '@clerk/express';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { uploadImage } from '../middleware/image-upload.js';
@@ -113,15 +112,15 @@ router.get('/', async (req, res, next) => {
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 12, 1), 20);
   const page = Math.min(Math.max(Number.parseInt(req.query.page, 10) || 1, 1), 1000);
   const offset = (page - 1) * limit;
-  const viewer = process.env.CLERK_SECRET_KEY ? getAuth(req).userId : null;
+  const viewer = req.auth?.userId ?? null;
 
   try {
     const [posts] = await pool.execute(
       `SELECT p.id, p.body, p.created_at AS createdAt, p.trip_id AS tripId,
               p.place_id AS placeId, u.id AS authorId, u.display_name AS author, u.username AS authorUsername, u.avatar_url AS authorAvatar,
-              (u.clerk_user_id = ?) AS isAuthor,
+              (u.id = ?) AS isAuthor,
               EXISTS(SELECT 1 FROM post_likes l JOIN users v ON v.id = l.user_id
-                     WHERE l.post_id = p.id AND v.clerk_user_id = ?) AS liked,
+                     WHERE l.post_id = p.id AND v.id = ?) AS liked,
               (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likesCount,
               (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS commentsCount,
               ${PLACE_COLUMNS}
@@ -183,8 +182,8 @@ router.post('/', requireAuth, requireProfile, requireNotBanned, postWriteLimit, 
     if (tripId !== null) {
       const [ownedTrips] = await pool.execute(
         `SELECT t.id FROM trips t JOIN users u ON u.id = t.owner_user_id
-         WHERE t.id = ? AND u.clerk_user_id = ?`,
-        [tripId, req.clerkUserId],
+         WHERE t.id = ? AND u.id = ?`,
+        [tripId, req.userId],
       );
       if (!ownedTrips.length) {
         return res.status(404).json({ error: { code: 'TRIP_NOT_FOUND', message: 'Trip was not found.' } });

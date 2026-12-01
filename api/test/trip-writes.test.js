@@ -10,8 +10,10 @@ test('an owner can create, edit and delete with one connection; another fixture 
   const previousWeatherKey = process.env.OPENWEATHER_API_KEY;
   delete process.env.OPENWEATHER_API_KEY;
   t.after(() => { if (previousWeatherKey === undefined) delete process.env.OPENWEATHER_API_KEY; else process.env.OPENWEATHER_API_KEY = previousWeatherKey; });
-  process.env.CLERK_SECRET_KEY = 'fixture';
-  t.mock.module('@clerk/express', { namedExports: { getAuth: (req) => ({ userId: req.headers['x-fixture-user'] || viewer, isAuthenticated: true }) } });
+  const previousSecret = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = 'fixture-secret-that-is-at-least-32-chars';
+  t.after(() => { if (previousSecret === undefined) delete process.env.AUTH_SECRET; else process.env.AUTH_SECRET = previousSecret; });
+  const fixtureIds = { alice: 1, bob: 2, charlie: 3 };
   const { default: trips } = await import('../src/routes/trips.js');
   const { default: activities } = await import('../src/routes/activities.js');
   const { default: share } = await import('../src/routes/share.js');
@@ -23,7 +25,7 @@ test('an owner can create, edit and delete with one connection; another fixture 
   db.function('DATE_FORMAT', (value, _format) => value);
   db.function('TIME_FORMAT', (value, _format) => value);
   db.exec(`
-    CREATE TABLE users (id INTEGER PRIMARY KEY, clerk_user_id TEXT, display_name TEXT, email TEXT, banned_at TEXT);
+    CREATE TABLE users (id INTEGER PRIMARY KEY, clerk_user_id TEXT, display_name TEXT, username TEXT, avatar_url TEXT, email TEXT, banned_at TEXT);
     INSERT INTO users (id, clerk_user_id, display_name) VALUES (1,'alice','Alice'),(2,'bob','Bob'),(3,'charlie','Charlie');
     CREATE TABLE trips (id INTEGER PRIMARY KEY, title, start_date, end_date, group_size, budget, currency_code, owner_user_id, share_token, share_enabled, time_zone TEXT, revision INTEGER NOT NULL DEFAULT 1, created_at, updated_at);
     CREATE TABLE destinations (id INTEGER PRIMARY KEY, local_name, name, country, region, category, admin_level, merged_from, map_query, summary, summary_vi, best_season, image_url, image_credit, image_license, image_page_url, is_featured, aliases, latitude, longitude, time_zone, custom_trip_id REFERENCES trips(id) ON DELETE CASCADE);
@@ -62,6 +64,12 @@ test('an owner can create, edit and delete with one connection; another fixture 
   });
   const app = express();
   app.use(express.json());
+  // Stand-in for readAuth: the fixture user named by the header (or the current viewer) is signed in.
+  app.use((req, _res, next) => {
+    const name = req.headers['x-fixture-user'] || viewer;
+    req.auth = name ? { userId: fixtureIds[name] } : null;
+    next();
+  });
   app.use('/catalog', catalogRouter);
   app.use(trips, activities, share, weather);
   app.use((_error, _req, res, _next) => res.status(500).end());

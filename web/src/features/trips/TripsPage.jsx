@@ -6,6 +6,26 @@ import { formatDate, formatMoney, formatTripTitle } from './trip-format.js';
 import './trips.css';
 import { t } from '../../lib/i18n.js';
 
+function MemberAvatar({ member }) {
+  if (member.avatarUrl) return <img className="trip-member-avatar" src={member.avatarUrl} alt="" />;
+  return <span className="trip-member-avatar">{(member.name || '?').slice(0, 1).toUpperCase()}</span>;
+}
+
+// Owner first, then the friends who joined: "Kiet Quoc, Lâm Cao +2".
+function TripMembers({ members = [] }) {
+  if (!members.length) return null;
+  const shown = members.slice(0, 3).map((member) => member.name);
+  const more = members.length - shown.length;
+  const label = members.map((member) => member.isOwner ? `${member.name} (${t('owner')})` : member.name).join(', ');
+  return (
+    <span className="trip-card-members" title={label}>
+      <span className="trip-card-avatars" aria-hidden="true">{members.slice(0, 4).map((member) => <MemberAvatar key={member.id} member={member} />)}</span>
+      <span className="visually-hidden">{t('Members')}: {label}</span>
+      <span aria-hidden="true">{shown.join(', ')}{more > 0 && ` ${t('+{n} more', { n: more })}`}</span>
+    </span>
+  );
+}
+
 export default function TripsPage({ getToken, isSignedIn, profileStatus, profileError, active = true, search = window.location.search }) {
   const [trips, setTrips] = useState([]);
   const [status, setStatus] = useState('loading');
@@ -87,6 +107,7 @@ export default function TripsPage({ getToken, isSignedIn, profileStatus, profile
                   <strong>{formatTripTitle(trip.title)}</strong>
                   <span>{formatDate(trip.startDate)} – {formatDate(trip.endDate)} · {trip.groupSize} {trip.groupSize === 1 ? 'traveler' : 'travelers'}</span>
                   <span>{trip.destinations.map((destination) => destination.name).join(' → ') || t("No destinations")}</span>
+                  <TripMembers members={trip.members} />
                 </span>
                 <span className="trip-card-budget">{formatMoney(trip.budget, trip.currencyCode)}<small>{t("budget")}</small></span>
               </a>

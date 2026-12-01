@@ -1,8 +1,8 @@
 import { lazy, Suspense } from 'react';
-import { SignInButton, SignUpButton, Show, UserButton } from '@clerk/react';
 import { LANGUAGES, getLanguage, setLanguage, t } from './lib/i18n.js';
 import ChatNavLink from './features/chat/ChatNavLink.jsx';
 import { useViewer } from './lib/viewer.js';
+import AccountMenu from './features/auth/AccountMenu.jsx';
 
 // Load feature screens when their routes first need them to keep the first bundle smaller.
 const PostsFeed = lazy(() => import('./features/posts/PostsFeed.jsx'));
@@ -39,15 +39,12 @@ export function Topbar({ getToken, active, isSignedIn }) {
         {isSignedIn && isModerator && <a className="nav-link moderation-nav-link" href="/moderation" aria-current={active === 'moderation' ? 'page' : undefined}><span>{t('Moderation')}</span></a>}
       </nav>
       <LanguageSwitch />
-      {getToken ? <>
-        <Show when="signed-out">
-          <div className="auth-controls">
-            <SignInButton mode="redirect"><button className="sign-in" type="button">{t("Sign in")}</button></SignInButton>
-            <SignUpButton mode="redirect"><button className="sign-in" type="button">{t("Sign up")}</button></SignUpButton>
-          </div>
-        </Show>
-        <Show when="signed-in"><div className="account-controls"><UserButton /></div></Show>
-      </> : <span className="top-note">{t("Sign in is not configured.")}</span>}
+      {getToken ? (isSignedIn
+        ? <div className="account-controls"><AccountMenu /></div>
+        : <div className="auth-controls">
+          <a className="sign-in" href={`/sign-in?redirect_url=${encodeURIComponent(window.location.pathname + window.location.search)}`}>{t("Sign in with Google")}</a>
+        </div>
+      ) : <span className="top-note">{t("Sign in is not configured.")}</span>}
     </header>
   );
 }

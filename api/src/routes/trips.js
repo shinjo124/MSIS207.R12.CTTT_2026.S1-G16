@@ -6,6 +6,7 @@ import { requireAuth } from '../middleware/require-auth.js';
 import { requireProfile } from '../middleware/require-profile.js';
 import { summarizeBudget } from '../services/budget-summary.js';
 import { listDates, parseDate, parseId, sendError, validateTripInput } from '../services/trip-rules.js';
+import { loadTripMembers } from '../services/trip-members.js';
 import { ACTIVITY_COLUMNS, findEditableTrip, findOwnedTrip, shapeActivity, shapeTrip, TRIP_COLUMNS } from '../services/trip-data.js';
 
 const router = Router();
@@ -141,9 +142,10 @@ router.get('/', signedIn, async (req, res, next) => {
       [req.userId, req.userId],
     );
     const trips = rows.map(shapeTrip);
-    const destinations = await loadDestinations(pool, trips.map((trip) => trip.id));
+    const tripIds = trips.map((trip) => trip.id);
+    const [destinations, members] = await Promise.all([loadDestinations(pool, tripIds), loadTripMembers(pool, tripIds)]);
     res.set('Cache-Control', 'private, no-store')
-      .json({ data: trips.map((trip) => ({ ...trip, destinations: destinations.get(trip.id) || [] })) });
+      .json({ data: trips.map((trip) => ({ ...trip, destinations: destinations.get(trip.id) || [], members: members.get(Number(trip.id)) || [] })) });
   } catch (error) {
     next(error);
   }
