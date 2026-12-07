@@ -4,8 +4,9 @@ import { pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/require-auth.js';
 import { requireModerator, requireNotBanned, requireProfile } from '../middleware/require-profile.js';
 import { badRequest, parseId, sendError } from '../services/trip-rules.js';
-import { groupReports, isModeratorEmail, validateBanReason, validateReport } from '../services/moderation.js';
+import { containsPattern, groupReports, isModeratorEmail, parseUserSearch, USER_PAGE_SIZE, validateBanReason, validateReport } from '../services/moderation.js';
 import { deletePostWithPhotos } from '../services/post-removal.js';
+import { deleteUserAccount } from '../services/user-removal.js';
 
 // Reports from users, and the actions moderators take on them.
 const router = Router();
@@ -18,6 +19,7 @@ const reportLimiter = rateLimit({
 });
 const POST_NOT_FOUND = { status: 404, code: 'POST_NOT_FOUND', message: 'Post was not found.' };
 const COMMENT_NOT_FOUND = { status: 404, code: 'COMMENT_NOT_FOUND', message: 'Comment was not found.' };
+const USER_NOT_FOUND = { status: 404, code: 'USER_NOT_FOUND', message: 'This user was not found.' };
 
 // Close every open report about one post or comment.
 async function closeReports(targetType, targetId, moderatorId, status = 'resolved') {
@@ -171,6 +173,57 @@ router.post('/moderation/users/:id/unban', moderator, async (req, res, next) => 
   try {
     const [result] = await pool.execute('UPDATE users SET banned_at = NULL, banned_reason = NULL WHERE id = ?', [userId]);
     if (!result.affectedRows) return sendError(res, { status: 404, code: 'USER_NOT_FOUND', message: 'This user was not found.' });
+    res.status(204).end();
+  } catch (error) { next(error); }
+});
+
+// Every Tripo account, newest first, with a search over name, @username and email.
+router.get('/moderation/users', moderator, async (req, res, next) => {
+  const { q, filter, page } = parseUserSearch(req.query);
+  const where = [];
+  const args = [];
+  if (q) {
+    const pattern = containsPattern(q);
+    where.push('(u.display_name LIKE ? OR u.username LIKE ? OR u.email LIKE ?)');
+    args.push(pattern, pattern, pattern);
+  }
+  if (filter === 'banned') where.push('u.banned_at IS NOT NULL');
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const offset = (page - 1) * USER_PAGE_SIZE;
+  try {
+    const [[{ total }]] = await pool.execute(`SELECT COUNT(*) AS total FROM users u ${whereSql}`, args);
+    const [rows] = await pool.execute(
+      `SELECT u.id, u.display_name AS name, u.username, u.email, u.avatar_url AS avatarUrl, u.created_at AS createdAt,
+              u.banned_at AS bannedAt, u.banned_reason AS bannedReason,
+              (SELECT COUNT(*) FROM trips t WHERE t.owner_user_id = u.id) AS tripCount,
+              (SELECT COUNT(*) FROM posts p WHERE p.author_user_id = u.id) AS storyCount
+       FROM users u ${whereSql}
+       ORDER BY u.created_at DESC, u.id DESC LIMIT ${USER_PAGE_SIZE} OFFSET ${offset}`,
+      args,
+    );
+    res.set('Cache-Control', 'private, no-store').json({
+      data: rows.map((row) => ({
+        id: Number(row.id), name: row.name, username: row.username || null, email: row.email,
+        avatarUrl: row.avatarUrl || null, createdAt: row.createdAt,
+        bannedAt: row.bannedAt || null, bannedReason: row.bannedReason || null,
+        tripCount: Number(row.tripCount), storyCount: Number(row.storyCount),
+        isModerator: isModeratorEmail(row.email), isSelf: Number(row.id) === Number(req.userId),
+      })),
+      meta: { total: Number(total), page, pageSize: USER_PAGE_SIZE },
+    });
+  } catch (error) { next(error); }
+});
+
+// Permanently delete an account and everything it created. Moderators and your own account cannot be deleted here.
+router.delete('/moderation/users/:id', moderator, async (req, res, next) => {
+  const userId = parseId(req.params.id);
+  if (!userId) return sendError(res, USER_NOT_FOUND);
+  if (userId === Number(req.userId)) return sendError(res, badRequest('CANNOT_DELETE_SELF', 'You cannot delete your own account here.'));
+  try {
+    const [users] = await pool.execute('SELECT email FROM users WHERE id = ?', [userId]);
+    if (!users.length) return sendError(res, USER_NOT_FOUND);
+    if (isModeratorEmail(users[0].email)) return sendError(res, badRequest('CANNOT_DELETE_MODERATOR', 'Moderators cannot be deleted here.'));
+    if (!await deleteUserAccount(userId, req.userId)) return sendError(res, USER_NOT_FOUND);
     res.status(204).end();
   } catch (error) { next(error); }
 });

@@ -55,3 +55,22 @@ export function groupReports(rows) {
     .map((group) => ({ ...group, reportCount: group.reports.length, lastReportedAt: group.reports.reduce((latest, report) => (report.createdAt > latest ? report.createdAt : latest), group.reports[0].createdAt) }))
     .sort((a, b) => b.reportCount - a.reportCount || String(b.lastReportedAt).localeCompare(String(a.lastReportedAt)));
 }
+
+export const USER_PAGE_SIZE = 50;
+const USER_FILTERS = ['all', 'banned'];
+
+// The moderator's user search: free text (name, @username or email), a status filter and a page number.
+export function parseUserSearch(query = {}) {
+  const raw = typeof query.q === 'string' ? query.q.trim().replace(/^@/, '') : '';
+  const page = Number(query.page);
+  return {
+    q: raw.slice(0, 100),
+    filter: USER_FILTERS.includes(query.filter) ? query.filter : 'all',
+    page: Number.isSafeInteger(page) && page >= 1 && page <= 1000 ? page : 1,
+  };
+}
+
+// A LIKE pattern that matches the text anywhere, with %, _ and \ taken literally.
+export function containsPattern(text) {
+  return `%${String(text).replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}

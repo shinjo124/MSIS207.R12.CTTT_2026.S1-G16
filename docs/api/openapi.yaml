@@ -177,6 +177,27 @@ paths:
         '204': { description: Comment deleted }
         '403': { description: Not a moderator (NOT_A_MODERATOR) }
         '404': { description: Comment not found (COMMENT_NOT_FOUND) }
+  /api/moderation/users:
+    get:
+      summary: "Moderators only: every account, newest first, 50 per page"
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: q, schema: { type: string, maxLength: 100 }, description: "Part of a name, @username or email" }
+        - { in: query, name: filter, schema: { type: string, enum: [all, banned], default: all } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+      responses:
+        '200': { description: '{ data: [{ id, name, username, email, avatarUrl, createdAt, bannedAt, bannedReason, tripCount, storyCount, isModerator, isSelf }], meta: { total, page, pageSize } }' }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+  /api/moderation/users/{id}:
+    delete:
+      summary: "Moderators only: permanently delete an account with its trips, stories, comments, likes, messages and direct conversations; open reports about its content are closed"
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }]
+      responses:
+        '204': { description: Account deleted }
+        '400': { description: Own account or a moderator (CANNOT_DELETE_SELF, CANNOT_DELETE_MODERATOR) }
+        '403': { description: Not a moderator (NOT_A_MODERATOR) }
+        '404': { description: User not found (USER_NOT_FOUND) }
   /api/moderation/users/banned:
     get:
       summary: "Moderators only: banned accounts"
