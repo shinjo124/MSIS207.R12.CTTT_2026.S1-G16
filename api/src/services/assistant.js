@@ -7,6 +7,10 @@ export const MAX_MESSAGE_LENGTH = 2000;
 export const MAX_SUGGESTIONS = 5;
 // Flash-Lite with minimal thinking answers fastest; set GEMINI_MODEL for a stronger model.
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+// Tried once when the first model is overloaded, rate-limited or too slow.
+export const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash';
+// Google answers these when a model is busy; another model often still works.
+const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 const SYSTEM_PROMPT = `You are Tribot, the travel-planning helper inside the Tripo web app.
 You help one traveller with the trip described in TRIP DATA (when there is one), and with general travel questions.
@@ -136,32 +140,60 @@ export function parseModelReply(text, trip) {
   }
 }
 
-export function createAssistantClient({ fetchImpl = fetch, timeoutMs = 45000 } = {}) {
-  return async ({ apiKey, model = DEFAULT_GEMINI_MODEL, context, messages }) => {
+export class GeminiError extends Error {
+  constructor(message, { status = null, timedOut = false } = {}) {
+    super(message);
+    this.name = 'GeminiError';
+    this.status = status;
+    this.timedOut = timedOut;
+  }
+
+  get retryable() { return this.timedOut || RETRYABLE_STATUSES.has(this.status); }
+}
+
+// Each model gets its own short time limit so a slow model still leaves time for the fallback.
+export function createAssistantClient({ fetchImpl = fetch, timeoutMs = 20000 } = {}) {
+  async function callModel({ apiKey, model, context, messages }) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const body = {
       systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\n\n${context}` }] },
       contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text }] })),
       generationConfig: { responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA, temperature: 0.6, maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'minimal' } },
     };
-    const response = await fetchImpl(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    let response;
+    try {
+      response = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+      throw new GeminiError(timedOut ? `${model} did not answer within ${timeoutMs} ms` : `${model} request failed: ${error?.message || error}`, { timedOut, status: timedOut ? null : 503 });
+    }
     if (!response.ok) {
       // Google explains the problem in the body (bad key, unknown model, quota). Keep it for the server log.
       let detail = '';
       try { detail = (await response.json())?.error?.message || ''; } catch { /* no JSON body */ }
-      throw new Error(`Gemini request failed with status ${response.status}${detail ? `: ${detail}` : ''}`);
+      throw new GeminiError(`${model} failed with status ${response.status}${detail ? `: ${detail}` : ''}`, { status: response.status });
     }
     const data = await response.json();
     const candidate = data.candidates?.[0];
     // Thinking parts are skipped; only the visible answer is returned.
     const text = (candidate?.content?.parts || []).filter((part) => !part.thought).map((part) => part.text || '').join('');
-    if (!text) throw new Error(`Gemini returned no text (finish reason: ${candidate?.finishReason || data.promptFeedback?.blockReason || 'unknown'}).`);
+    if (!text) throw new GeminiError(`${model} returned no text (finish reason: ${candidate?.finishReason || data.promptFeedback?.blockReason || 'unknown'}).`);
     return text;
+  }
+
+  return async ({ apiKey, model = DEFAULT_GEMINI_MODEL, fallbackModel = FALLBACK_GEMINI_MODEL, context, messages, onRetry }) => {
+    try {
+      return await callModel({ apiKey, model, context, messages });
+    } catch (error) {
+      if (!(error instanceof GeminiError) || !error.retryable || !fallbackModel || fallbackModel === model) throw error;
+      onRetry?.(error);
+      return callModel({ apiKey, model: fallbackModel, context, messages });
+    }
   };
 }
 

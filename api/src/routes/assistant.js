@@ -5,7 +5,7 @@ import { requireAuth } from '../middleware/require-auth.js';
 import { requireProfile } from '../middleware/require-profile.js';
 import { loadTripDetail } from './trips.js';
 import { parseId, sendError } from '../services/trip-rules.js';
-import { DEFAULT_GEMINI_MODEL, GENERAL_CONTEXT, askGemini, buildTripContext, parseModelReply, validateMessages } from '../services/assistant.js';
+import { DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL, GENERAL_CONTEXT, askGemini, buildTripContext, parseModelReply, validateMessages } from '../services/assistant.js';
 
 const router = Router();
 // Each question costs an AI call, so limit it per signed-in user.
@@ -35,9 +35,17 @@ async function answer(res, { context, messages, trip }) {
   if (!process.env.GEMINI_API_KEY) return sendError(res, { status: 503, code: 'ASSISTANT_NOT_CONFIGURED', message: 'Tribot is not set up on this server yet.' });
   let text;
   try {
-    text = await askGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL, context, messages });
+    text = await askGemini({
+      apiKey: process.env.GEMINI_API_KEY,
+      model: process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
+      fallbackModel: process.env.GEMINI_FALLBACK_MODEL || FALLBACK_GEMINI_MODEL,
+      context,
+      messages,
+      onRetry: (error) => console.warn(`[tribot] ${error.message}; trying the fallback model`),
+    });
   } catch (error) {
-    console.error(`[tribot] ${error.name === 'TimeoutError' ? 'Gemini did not answer in time' : error.message}`);
+    console.error(`[tribot] ${error.message}`);
+    if (error.status === 429) return sendError(res, { status: 503, code: 'ASSISTANT_QUOTA', message: 'Tribot has used up its free questions for now. Try again in a few minutes.' });
     return sendError(res, { status: 503, code: 'ASSISTANT_UNAVAILABLE', message: 'Tribot is unavailable right now. Try again later.' });
   }
   return res.json({ data: parseModelReply(text, trip) });
