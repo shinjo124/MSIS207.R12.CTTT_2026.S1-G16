@@ -408,7 +408,7 @@ paths:
   /api/assistant:
     post:
       summary: Ask Tribot (Google Gemini) a general travel question, without a trip
-      description: Used by the floating chat when no trip is chosen. Only the conversation is sent to Gemini. Answers are not stored and suggestions are always empty.
+      description: Used by the floating chat when no trip is chosen. Only the conversation is sent to Gemini. Answers are not stored. Suggestions have no date or cost; the user picks a trip and day before adding one.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -440,7 +440,22 @@ paths:
                     type: object
                     properties:
                       reply: { type: string }
-                      suggestions: { type: array, maxItems: 0, items: { type: object } }
+                      suggestions:
+                        type: array
+                        maxItems: 5
+                        items:
+                          type: object
+                          required: [title, category]
+                          properties:
+                            title: { type: string }
+                            day: { type: integer, minimum: 1, description: Day of a day-by-day plan (1 = first day) }
+                            time: { type: string, example: '19:00' }
+                            durationMinutes: { type: integer }
+                            category: { type: string, enum: [sightseeing, food_drink, accommodation, transport, shopping, other] }
+                            city: { type: string }
+                            address: { type: string }
+                            note: { type: string }
+                      options: { type: array, maxItems: 4, items: { type: string, maxLength: 80 }, description: Follow-up questions shown as buttons }
         '400': { description: INVALID_MESSAGES }
         '401': { description: Not signed in }
         '429': { description: Tribot rate limit reached (shared with the trip endpoint) }
@@ -645,6 +660,7 @@ paths:
                             address: { type: string }
                             plannedCost: { type: string, example: '150000' }
                             note: { type: string }
+                      options: { type: array, maxItems: 4, items: { type: string, maxLength: 80 }, description: Follow-up questions shown as buttons }
         '400': { description: INVALID_TRIP_ID or INVALID_MESSAGES }
         '401': { description: Not signed in }
         '404': { description: Trip unavailable or caller has no access }

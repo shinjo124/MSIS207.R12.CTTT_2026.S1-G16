@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../../lib/api.js';
-import { categoryLabel, formatDayHeading, formatMoney } from '../trips/trip-format.js';
+import { categoryLabel, formatDayHeading, formatMoney, formatTripTitle } from '../trips/trip-format.js';
 import { t } from '../../lib/i18n.js';
 
 const TRIP_PROMPTS = [
@@ -17,38 +17,88 @@ const GENERAL_PROMPTS = [
 ];
 const MAX_HISTORY = 12;
 
-function SuggestionCard({ suggestion, trip, onAdd, disabled }) {
+// Every date of a trip, oldest first (dates are plain YYYY-MM-DD, so UTC arithmetic is safe).
+export function tripDates(startDate, endDate) {
+  const dates = [];
+  if (!startDate || !endDate) return dates;
+  const day = new Date(`${startDate}T00:00:00Z`);
+  const last = new Date(`${endDate}T00:00:00Z`);
+  while (day <= last && dates.length < 366) { dates.push(day.toISOString().slice(0, 10)); day.setUTCDate(day.getUTCDate() + 1); }
+  return dates;
+}
+
+function activityValues(suggestion, date) {
+  return { date, title: suggestion.title, category: suggestion.category, time: suggestion.time || null,
+    durationMinutes: suggestion.durationMinutes ?? null, city: suggestion.city || null, address: suggestion.address || null,
+    plannedCost: suggestion.plannedCost ?? '0', note: suggestion.note || null };
+}
+
+// With a trip, the suggestion already has its date. Without one, the user picks the trip and the day here.
+function SuggestionCard({ suggestion, trip, trips, onAdd, disabled }) {
   const [state, setState] = useState('idle');
   const [error, setError] = useState('');
-  const day = trip.days.find((item) => item.date === suggestion.date);
+  const [pickedId, setPickedId] = useState('');
+  // The trip list may arrive after the card; until the user picks one, use the first trip.
+  const targetId = pickedId || (trips?.[0] ? String(trips[0].id) : '');
+  const target = trip || trips?.find((item) => String(item.id) === targetId) || null;
+  const dates = trip ? [] : tripDates(target?.startDate, target?.endDate);
+  const defaultDate = dates[Math.min((suggestion.day || 1) - 1, dates.length - 1)] || '';
+  const [pickedDate, setPickedDate] = useState('');
+  const date = trip ? suggestion.date : (dates.includes(pickedDate) ? pickedDate : defaultDate);
+  const day = trip?.days.find((item) => item.date === suggestion.date);
+
   async function add() {
+    if (!target || !date) return;
     setState('saving'); setError('');
     try {
-      await onAdd({ date: suggestion.date, title: suggestion.title, category: suggestion.category, time: suggestion.time || null,
-        durationMinutes: suggestion.durationMinutes ?? null, city: suggestion.city || null, address: suggestion.address || null,
-        plannedCost: suggestion.plannedCost ?? '0', note: suggestion.note || null });
+      await onAdd(activityValues(suggestion, date), String(target.id));
       setState('added');
     } catch (addError) { setError(addError.message); setState('idle'); }
   }
+
+  const when = trip
+    ? `${day ? `${t('Day {n}', { n: day.dayNumber })} · ${formatDayHeading(day.date)}` : suggestion.date}`
+    : suggestion.day ? t('Day {n}', { n: suggestion.day }) : '';
+  const meta = [when, suggestion.time, suggestion.durationMinutes ? t('{n} min', { n: suggestion.durationMinutes }) : ''].filter(Boolean).join(' · ');
+  const noTrips = !trip && trips && trips.length === 0;
   return (
     <li className="assistant-suggestion">
       <div>
         <strong>{suggestion.title}</strong>
-        <span>{day ? `${t('Day {n}', { n: day.dayNumber })} · ${formatDayHeading(day.date)}` : suggestion.date}{suggestion.time ? ` · ${suggestion.time}` : ''}{suggestion.durationMinutes ? ` · ${t('{n} min', { n: suggestion.durationMinutes })}` : ''}</span>
-        <span>{categoryLabel(suggestion.category)}{suggestion.plannedCost ? ` · ${formatMoney(suggestion.plannedCost, trip.currencyCode)}` : ''}{suggestion.address ? ` · ${suggestion.address}` : ''}</span>
+        {meta && <span>{meta}</span>}
+        <span>{categoryLabel(suggestion.category)}{trip && suggestion.plannedCost ? ` · ${formatMoney(suggestion.plannedCost, trip.currencyCode)}` : ''}{suggestion.address ? ` · ${suggestion.address}` : suggestion.city ? ` · ${suggestion.city}` : ''}</span>
         {suggestion.note && <p>{suggestion.note}</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
       </div>
-      <button className={state === 'added' ? 'text-button' : 'primary-button'} type="button" disabled={disabled || state !== 'idle'} onClick={add}>
-        {state === 'added' ? t("Added ✓") : state === 'saving' ? t("Adding…") : t("Add to plan")}
-      </button>
+      {!trip && !noTrips && state !== 'added' && (
+        <div className="assistant-suggestion-target">
+          <label><span>{t("Trip")}</span>
+            <select value={targetId} disabled={disabled || state !== 'idle' || !trips} onChange={(event) => { setPickedId(event.target.value); setPickedDate(''); }}>
+              {!trips && <option value="">{t("Loading trips…")}</option>}
+              {(trips || []).map((item) => <option key={item.id} value={String(item.id)}>{formatTripTitle(item.title)}</option>)}
+            </select>
+          </label>
+          <label><span>{t("Day")}</span>
+            <select value={date} disabled={disabled || state !== 'idle' || !dates.length} onChange={(event) => setPickedDate(event.target.value)}>
+              {dates.map((value, index) => <option key={value} value={value}>{t('Day {n}', { n: index + 1 })} · {formatDayHeading(value)}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      {noTrips
+        ? <span>{t("Create a trip first to add this to a plan.")}</span>
+        : (
+          <button className={state === 'added' ? 'text-button' : 'primary-button'} type="button" disabled={disabled || state !== 'idle' || !target || !date} onClick={add}>
+            {state === 'added' ? t("Added ✓") : state === 'saving' ? t("Adding…") : t("Add to plan")}
+          </button>
+        )}
     </li>
   );
 }
 
 // One conversation. With a trip it asks about that trip; without one it answers general travel questions.
 // Messages live only in memory; the parent remounts this (key) when the trip changes so history never mixes trips.
-export default function AssistantChat({ trip = null, getToken, onAddActivity, disabled = false }) {
+export default function AssistantChat({ trip = null, trips = null, getToken, onAddActivity, disabled = false }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [status, setStatus] = useState('idle');
@@ -67,7 +117,7 @@ export default function AssistantChat({ trip = null, getToken, onAddActivity, di
     try {
       const body = { messages: history.slice(-MAX_HISTORY).map(({ role, text: messageText }) => ({ role, text: messageText })) };
       const result = await apiRequest(trip ? `/trips/${trip.id}/assistant` : '/assistant', { method: 'POST', body, getToken });
-      setMessages((current) => [...current, { role: 'assistant', text: result.data.reply, suggestions: result.data.suggestions || [] }]);
+      setMessages((current) => [...current, { role: 'assistant', text: result.data.reply, suggestions: result.data.suggestions || [], options: result.data.options || [] }]);
       setStatus('idle');
     } catch (askError) {
       setError(askError.code === 'ASSISTANT_NOT_CONFIGURED' ? t('Tribot is not set up on this server yet.') : askError.message);
@@ -92,12 +142,19 @@ export default function AssistantChat({ trip = null, getToken, onAddActivity, di
         {messages.map((message, index) => (
           <li key={index} className={`assistant-message is-${message.role}`}>
             <p>{message.text}</p>
-            {trip && message.suggestions?.length > 0 && (
+            {message.suggestions?.length > 0 && (
               <ul className="assistant-suggestions" aria-label={t("Suggested activities")}>
                 {message.suggestions.map((suggestion, k) => (
-                  <SuggestionCard key={k} suggestion={suggestion} trip={trip} onAdd={onAddActivity} disabled={disabled} />
+                  <SuggestionCard key={k} suggestion={suggestion} trip={trip} trips={trips} onAdd={onAddActivity} disabled={disabled} />
                 ))}
               </ul>
+            )}
+            {index === messages.length - 1 && message.options?.length > 0 && status !== 'loading' && (
+              <div className="assistant-prompts assistant-options" role="group" aria-label={t("Ask next")}>
+                {message.options.map((option) => (
+                  <button key={option} type="button" className="text-button" disabled={disabled} onClick={() => ask(option)}>{option}</button>
+                ))}
+              </div>
             )}
           </li>
         ))}
