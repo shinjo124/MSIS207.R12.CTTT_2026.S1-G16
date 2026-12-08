@@ -444,7 +444,7 @@ paths:
         '400': { description: INVALID_MESSAGES }
         '401': { description: Not signed in }
         '429': { description: Tribot rate limit reached (shared with the trip endpoint) }
-        '503': { description: ASSISTANT_NOT_CONFIGURED or ASSISTANT_UNAVAILABLE }
+        '503': { description: ASSISTANT_NOT_CONFIGURED, ASSISTANT_QUOTA (Gemini rate limit) or ASSISTANT_UNAVAILABLE }
   /api/trips/{tripId}/split:
     get:
       summary: Split bill for a trip (people, spends with payer and sharers, balances, transfers to settle up)
@@ -649,7 +649,7 @@ paths:
         '401': { description: Not signed in }
         '404': { description: Trip unavailable or caller has no access }
         '429': { description: Tribot rate limit reached (20 questions per 15 minutes per user) }
-        '503': { description: ASSISTANT_NOT_CONFIGURED (no GEMINI_API_KEY) or ASSISTANT_UNAVAILABLE }
+        '503': { description: ASSISTANT_NOT_CONFIGURED (no GEMINI_API_KEY), ASSISTANT_QUOTA (Gemini rate limit) or ASSISTANT_UNAVAILABLE }
   /api/trips/{tripId}/days/{date}/destination:
     put:
       summary: Assign one of the trip destinations to a trip day
