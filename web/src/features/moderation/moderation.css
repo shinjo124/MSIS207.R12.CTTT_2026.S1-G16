@@ -30,3 +30,12 @@
 .story-comment-tools button { padding: 0; border: 0; background: none; color: var(--muted, #5d7376); font: 600 12px/1.4 var(--font-sans); text-decoration: underline; cursor: pointer; }
 .story-banned-note { padding: 12px 14px; border-radius: 12px; background: #fff7f4; color: #6a2d1f; }
 .nav-link.moderation-nav-link { color: #a44831; }
+.moderation-search { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.moderation-search input { flex: 1 1 240px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+.moderation-search button, .moderation-search select, .moderation-pages button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink); font: 600 14px/1.2 var(--font-sans); cursor: pointer; }
+.moderation-user-head { display: flex; gap: 12px; align-items: flex-start; }
+.moderation-user-head > div { display: grid; gap: 4px; min-width: 0; }
+.moderation-user-head .moderation-meta { overflow-wrap: anywhere; }
+.moderation-avatar { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: #e6efec; color: var(--teal-dark); font-weight: 700; }
+.moderation-pages { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; }
+.moderation-pages button:disabled { opacity: .55; cursor: default; }
