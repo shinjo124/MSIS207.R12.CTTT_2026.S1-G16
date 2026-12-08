@@ -40,3 +40,13 @@ test('open reports are grouped per target, most reported first', () => {
   assert.deepEqual(groups[0].reasons, ['spam', 'other']);
   assert.equal(groups[0].lastReportedAt, '2026-11-02');
 });
+
+test('the user search trims text, drops a leading @ and keeps the page in range', async () => {
+  const { parseUserSearch, containsPattern } = await import('../src/services/moderation.js');
+  assert.deepEqual(parseUserSearch({ q: '  @kiet ', page: '3', filter: 'banned' }), { q: 'kiet', filter: 'banned', page: 3 });
+  assert.deepEqual(parseUserSearch({ q: ['x'], page: '0', filter: 'admins' }), { q: '', filter: 'all', page: 1 });
+  assert.deepEqual(parseUserSearch(), { q: '', filter: 'all', page: 1 });
+  assert.equal(parseUserSearch({ q: 'a'.repeat(150) }).q.length, 100);
+  assert.equal(parseUserSearch({ page: '1.5' }).page, 1);
+  assert.equal(containsPattern('50%_off\\'), '%50\\%\\_off\\\\%');
+});

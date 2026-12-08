@@ -3,9 +3,10 @@ import { apiRequest } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatDateTime } from '../trips/trip-format.js';
 import { reasonLabel } from './ReportForm.jsx';
+import UsersPanel from './UsersPanel.jsx';
 import './moderation.css';
 
-// Moderators review reported stories and comments, hidden stories and banned accounts.
+// Moderators review reported stories and comments, hidden stories, banned accounts and every Tripo account.
 export default function ModerationPage({ getToken }) {
   const [tab, setTab] = useState('reports');
   const [reports, setReports] = useState([]);
@@ -16,15 +17,19 @@ export default function ModerationPage({ getToken }) {
   const [busy, setBusy] = useState('');
   const [banTarget, setBanTarget] = useState(null);
   const [banReason, setBanReason] = useState('');
+  const [userTotal, setUserTotal] = useState(null);
+  const [usersRefresh, setUsersRefresh] = useState(0);
 
   const load = useCallback(async () => {
     setError('');
     try {
-      const [reportResult, hiddenResult, bannedResult] = await Promise.all([
+      const [reportResult, hiddenResult, bannedResult, usersResult] = await Promise.all([
         apiRequest('/moderation/reports', { getToken }),
         apiRequest('/moderation/posts/hidden', { getToken }),
         apiRequest('/moderation/users/banned', { getToken }),
+        apiRequest('/moderation/users?filter=all&page=1', { getToken }),
       ]);
+      setUserTotal(usersResult.meta.total);
       setReports(reportResult.data);
       setHidden(hiddenResult.data);
       setBanned(bannedResult.data);
@@ -37,19 +42,26 @@ export default function ModerationPage({ getToken }) {
 
   useEffect(() => { load(); }, [load]);
 
-  // Run one moderator action, then reload all three lists.
+  // Run one moderator action, then reload the lists. Returns true when it worked.
   async function act(key, path, options = {}) {
-    if (busy) return;
+    if (busy) return false;
     setBusy(key);
     setError('');
     try {
       await apiRequest(path, { method: 'POST', getToken, ...options });
       await load();
+      return true;
     } catch (requestError) {
       setError(requestError.message);
+      return false;
     } finally {
       setBusy('');
     }
+  }
+
+  function refreshAll() {
+    load();
+    setUsersRefresh((value) => value + 1);
   }
 
   async function confirmBan(event) {
@@ -63,13 +75,14 @@ export default function ModerationPage({ getToken }) {
     ['reports', t('Reports'), reports.length],
     ['hidden', t('Hidden stories'), hidden.length],
     ['banned', t('Banned accounts'), banned.length],
+    ['users', t('All users'), userTotal ?? '…'],
   ];
 
   return (
     <section className="panel moderation" aria-labelledby="moderation-title">
       <div className="section-heading">
         <div><h1 id="moderation-title">{t('Moderation')}</h1><p>{t('Review reported content and keep Tripo friendly.')}</p></div>
-        <button type="button" onClick={load} disabled={status === 'loading' || Boolean(busy)}>{t('Refresh')}</button>
+        <button type="button" onClick={refreshAll} disabled={status === 'loading' || Boolean(busy)}>{t('Refresh')}</button>
       </div>
       <div className="moderation-tabs" role="tablist">
         {tabs.map(([key, label, count]) => (
@@ -78,10 +91,10 @@ export default function ModerationPage({ getToken }) {
           </button>
         ))}
       </div>
-      {status === 'loading' && <p role="status">{t('Loading…')}</p>}
+      {status === 'loading' && tab !== 'users' && <p role="status">{t('Loading…')}</p>}
       {error && <p className="error-state" role="alert">{error}</p>}
 
-      {banTarget && <form className="moderation-ban" onSubmit={confirmBan}>
+      {banTarget && tab !== 'users' && <form className="moderation-ban" onSubmit={confirmBan}>
         <p><strong>{t('Ban {name}?', { name: banTarget.name })}</strong> {t('They will not be able to post, comment or send messages, and their stories and comments will be hidden.')}</p>
         <label>{t('Reason (optional)')} <input value={banReason} maxLength="255" onChange={(event) => setBanReason(event.target.value)} /></label>
         <div><button type="submit" className="danger" disabled={Boolean(busy)}>{t('Ban account')}</button><button type="button" onClick={() => setBanTarget(null)}>{t('Cancel')}</button></div>
@@ -147,6 +160,7 @@ export default function ModerationPage({ getToken }) {
             </li>
           ))}
         </ul>)}
+      {tab === 'users' && <UsersPanel getToken={getToken} busy={busy} onAction={act} refreshKey={usersRefresh} onTotal={setUserTotal} />}
     </section>
   );
 }
