@@ -52,11 +52,12 @@ export default function ChatBubble({ path, getToken }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  async function addActivity(values) {
-    await apiRequest(`/trips/${tripId}/activities`, { method: 'POST', body: values, getToken });
+  // targetId is the chosen trip, or the trip picked on a general suggestion card.
+  async function addActivity(values, targetId = tripId) {
+    await apiRequest(`/trips/${targetId}/activities`, { method: 'POST', body: values, getToken });
     // Let an open trip page refresh, then refresh our copy so free-time answers stay current.
-    window.dispatchEvent(new CustomEvent('tripo:trip-changed', { detail: { tripId } }));
-    await loadTrip();
+    window.dispatchEvent(new CustomEvent('tripo:trip-changed', { detail: { tripId: targetId } }));
+    if (String(targetId) === String(tripId)) await loadTrip();
   }
 
   const waitingForTrip = Boolean(tripId) && !trip && !tripError;
@@ -81,7 +82,7 @@ export default function ChatBubble({ path, getToken }) {
           {tripError && <p className="error-state" role="alert">{tripError}</p>}
           {waitingForTrip
             ? <p className="chat-bubble-loading" role="status">{t("Loading trip…")}</p>
-            : <AssistantChat key={tripId || 'general'} trip={tripId ? trip : null} getToken={getToken} onAddActivity={addActivity} disabled={Boolean(tripError)} />}
+            : <AssistantChat key={tripId || 'general'} trip={tripId ? trip : null} trips={trips} getToken={getToken} onAddActivity={addActivity} disabled={Boolean(tripError)} />}
         </section>
       )}
       <button type="button" className="chat-bubble-button" aria-expanded={open} aria-controls="chat-bubble-panel" aria-label={open ? t("Close Tribot") : t("Open Tribot")} onClick={() => setOpen((value) => !value)}>

@@ -36,6 +36,11 @@
 .assistant-suggestion span { color: var(--muted); font-size: 12px; }
 .assistant-suggestion p { color: var(--ink); font-size: 12px; }
 .assistant-suggestion .primary-button, .assistant-suggestion .text-button { justify-self: start; padding: 8px 14px; }
+.assistant-suggestion-target { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.assistant-suggestion-target label { display: grid; gap: 2px; min-width: 0; }
+.assistant-suggestion-target select { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--ink); font: inherit; font-size: 12px; }
+.assistant-options { margin-top: 10px; }
+.assistant-options .text-button { background: #f4f7f3; }
 .assistant-chat > .error-state { margin: 0; font-size: 13px; }
 .assistant-form { display: flex; align-items: flex-end; gap: 8px; }
 .assistant-form textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); color: var(--ink); font: inherit; font-size: 16px; resize: none; }
