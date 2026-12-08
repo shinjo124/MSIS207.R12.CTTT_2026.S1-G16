@@ -600,6 +600,7 @@ export default {
   "Too many trip refreshes. Try again later.": "Tải lại chuyến đi quá nhiều lần, đợi một lát rồi thử lại.",
   "Too many weather requests. Try again later.": "Xem thời tiết hơi nhiều, đợi một lát rồi thử lại.",
   "Tribot is unavailable right now. Try again later.": "Tribot đang bận, thử lại sau nhé.",
+  "Tribot has used up its free questions for now. Try again in a few minutes.": "Tribot đã hết lượt hỏi miễn phí tạm thời, thử lại sau vài phút nhé.",
   "Trip ID must be a positive integer.": "Mã chuyến đi phải là số nguyên dương.",
   "Trip was not found.": "Không tìm thấy chuyến đi.",
   "Upload one image in the image field.": "Tải lên một ảnh trong ô ảnh.",
